@@ -1,0 +1,71 @@
+version: "1.0"
+project:
+  name: "bench-oa"
+  default_mode: "L3"
+
+sandbox:
+  compose_file: "./docker-compose.qa.yml"
+  healthcheck_urls:
+    - "http://oa:3100/health"
+  startup_timeout_sec: 120
+  hooks:
+    before_run: "docker compose -f docker-compose.qa.yml exec -T oa npm run db:seed:qa"
+    reset_between_rounds: "docker compose -f docker-compose.qa.yml exec -T oa npm run db:reset:qa"
+  env_overrides:
+    DISABLE_CAPTCHA: "true"
+
+targets:
+  - id: "pc-web"
+    driver: "web-playwright"
+    base_url: "http://oa:3100/expenses"
+    viewport:
+      width: 1440
+      height: 900
+  - id: "core-api"
+    driver: "api-critic"
+    base_url: "http://oa:3100"
+    openapi_spec: "./docs/openapi.yaml"
+
+accounts:
+  - role: "employee"
+    username: "emp@oa.local"
+    password_env: "QA_EMP_PASS"
+  - role: "manager"
+    username: "mgr@oa.local"
+    password_env: "QA_MGR_PASS"
+  - role: "finance"
+    username: "fin@oa.local"
+    password_env: "QA_FIN_PASS"
+
+data_probes:
+  latest_expense_status:
+    description: "查询员工最新一条报销单的数据库状态"
+    command: "docker compose -f docker-compose.qa.yml exec -T oa npm run -s qa:probe latest_expense_status emp@oa.local"
+    returns: "string"
+
+business_guardrails:
+  - "报销总金额大于 5000 元时，部门经理审批通过后必须进入二级财务风控复核状态（SECOND_REVIEW_REQUIRED），不得直接流转至待打款（APPROVED）"
+  - "普通员工角色不可见财务打款菜单与打款按钮属于正常的权限隔离设计"
+  - "删除草稿报销单时的二次确认提示属于正常防误删保护"
+  - "状态为已打款（PAID）的报销单在任何情况下严禁再次编辑修改"
+
+repair:
+  toolbox:
+    service: "oa"
+    workdir: "/app"
+  related_readonly_repos: []
+  allowed_paths:
+    - "src/**"
+    - "web/**"
+    - "tests/**"
+  forbidden_paths:
+    - "src/security/**"
+  verify_commands:
+    - "npm run typecheck"
+    - "npm run test:unit"
+    - "npm run build"
+
+limits:
+  max_rounds: 6
+  max_consecutive_same_issue: 2
+  max_cost_usd: 15.0

@@ -1,0 +1,167 @@
+# 企业内网 Linux 服务器常驻部署编排文件（支持 GHCR 镜像拉取与本地 --build 双模式）
+name: enterprise-ai-qa-platform
+
+networks:
+  # 平台内部服务互联网络（无外网）
+  platform:
+    driver: bridge
+    internal: true
+  # 仅 docker-proxy 与 orchestrator/janitor 通信的受限控制网络
+  docker-ctl:
+    driver: bridge
+    internal: true
+  # 仅 model-gateway 使用的云端大模型外网出口
+  llm-egress:
+    driver: bridge
+  # 供内网浏览器访问只读报告站与 GitHub App / Runner 通信
+  corp-access:
+    driver: bridge
+
+volumes:
+  pg_data:
+  redis_data:
+  artifacts_data:
+
+services:
+  docker-proxy:
+    image: tecnativa/docker-socket-proxy:0.3
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    environment:
+      CONTAINERS: 1
+      IMAGES: 1
+      NETWORKS: 1
+      VOLUMES: 1
+      EXEC: 1
+      POST: 1
+      BUILD: 1
+      INFO: 1
+      SWARM: 0
+      SECRETS: 0
+      PLUGINS: 0
+      SYSTEM: 0
+    networks:
+      - docker-ctl
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    networks:
+      - platform
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: aiqa
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_in_prod}
+      POSTGRES_DB: aiqa_platform
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aiqa -d aiqa_platform"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - platform
+
+  model-gateway:
+    image: ghcr.io/${GITHUB_ORG:-lijiaxu1004}/ai-qa-model-gateway:${PLATFORM_TAG:-v1.0.0}
+    build:
+      context: ..
+      dockerfile: deploy/dockerfiles/model-gateway.Dockerfile
+    restart: unless-stopped
+    environment:
+      PORT: "4100"
+      GATEWAY_ADMIN_SECRET: ${GATEWAY_ADMIN_SECRET:-change_me_admin_secret}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com/v1}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    networks:
+      - platform
+      - llm-egress
+
+  orchestrator:
+    image: ghcr.io/${GITHUB_ORG:-lijiaxu1004}/ai-qa-orchestrator:${PLATFORM_TAG:-v1.0.0}
+    build:
+      context: ..
+      dockerfile: deploy/dockerfiles/orchestrator.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      model-gateway:
+        condition: service_started
+      docker-proxy:
+        condition: service_started
+    ports:
+      - "${ORCHESTRATOR_PORT:-4200}:4200"
+    environment:
+      PORT: "4200"
+      DOCKER_HOST: "tcp://docker-proxy:2375"
+      MODEL_GATEWAY_URL: "http://model-gateway:4100"
+      GATEWAY_ADMIN_SECRET: ${GATEWAY_ADMIN_SECRET:-change_me_admin_secret}
+      AI_QA_RUNNER_SECRET: ${AI_QA_RUNNER_SECRET:-change_me_runner_secret}
+      GITHUB_BOT_TOKEN: ${GITHUB_BOT_TOKEN:-}
+      REPORT_BASE_URL: ${REPORT_BASE_URL:-http://localhost:8080}
+      MAX_CONCURRENT_RUNS: ${MAX_CONCURRENT_RUNS:-3}
+      REDIS_URL: "redis://redis:6379"
+      DATABASE_URL: "postgres://aiqa:${POSTGRES_PASSWORD:-change_me_in_prod}@postgres:5432/aiqa_platform"
+      ARTIFACTS_ROOT: "/data/artifacts"
+    volumes:
+      - artifacts_data:/data/artifacts
+    networks:
+      - platform
+      - docker-ctl
+      - corp-access
+
+  report-web:
+    image: ghcr.io/${GITHUB_ORG:-lijiaxu1004}/ai-qa-report-web:${PLATFORM_TAG:-v1.0.0}
+    build:
+      context: ..
+      dockerfile: deploy/dockerfiles/report-web.Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${REPORT_WEB_PORT:-8080}:8080"
+    environment:
+      PORT: "8080"
+      ARTIFACTS_ROOT: "/data/artifacts"
+    volumes:
+      - artifacts_data:/data/artifacts:ro
+    networks:
+      - platform
+      - corp-access
+
+  janitor:
+    image: ghcr.io/${GITHUB_ORG:-lijiaxu1004}/ai-qa-orchestrator:${PLATFORM_TAG:-v1.0.0}
+    build:
+      context: ..
+      dockerfile: deploy/dockerfiles/orchestrator.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      docker-proxy:
+        condition: service_started
+    command: ["node", "apps/orchestrator-service/dist/janitor-daemon.js"]
+    environment:
+      DOCKER_HOST: "tcp://docker-proxy:2375"
+      DATABASE_URL: "postgres://aiqa:${POSTGRES_PASSWORD:-change_me_in_prod}@postgres:5432/aiqa_platform"
+      ARTIFACTS_ROOT: "/data/artifacts"
+      SWEEP_INTERVAL_MINUTES: ${SWEEP_INTERVAL_MINUTES:-15}
+      MAX_CONTAINER_AGE_HOURS: ${MAX_CONTAINER_AGE_HOURS:-3}
+      ARTIFACT_RETENTION_DAYS: ${ARTIFACT_RETENTION_DAYS:-30}
+    volumes:
+      - artifacts_data:/data/artifacts
+    networks:
+      - platform
+      - docker-ctl

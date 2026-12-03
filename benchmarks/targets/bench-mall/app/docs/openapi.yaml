@@ -1,0 +1,101 @@
+openapi: 3.0.3
+info:
+  title: Bench Mall Core API
+  version: "1.0.0"
+paths:
+  /api/auth/login:
+    post:
+      summary: 用户登录获取会话令牌
+      responses:
+        "200":
+          description: 登录成功
+  /api/products:
+    get:
+      summary: 获取在售商品列表
+      responses:
+        "200":
+          description: 商品数组
+  /api/addresses:
+    get:
+      summary: 获取当前用户收货地址列表
+      responses:
+        "200":
+          description: 地址列表
+    post:
+      summary: 新增收货地址
+      responses:
+        "201":
+          description: 创建成功
+  /api/addresses/{id}/default:
+    put:
+      summary: 设置默认收货地址
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: 更新成功
+  /api/orders:
+    post:
+      summary: 创建并支付订单
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  items:
+                    type: object
+                    required: [productId, quantity]
+                    properties:
+                      productId:
+                        type: integer
+                      quantity:
+                        type: integer
+                        minimum: 1
+                couponCode:
+                  type: string
+      responses:
+        "201":
+          description: 订单创建成功
+  /api/orders/{id}:
+    get:
+      summary: 查询单笔订单详情
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: 订单详情
+        "403":
+          description: 无权访问他人订单
+  /api/after-sales/upload:
+    post:
+      summary: 上传售后凭证图片
+      responses:
+        "200":
+          description: 上传成功
+  /api/wallet/withdraw:
+    post:
+      summary: 账户余额提现
+      responses:
+        "200":
+          description: 提现受理成功
+        "403":
+          description: 未实名认证拦截
+  /api/telemetry/events:
+    post:
+      summary: 客户端行为埋点上报
+      responses:
+        "204":
+          description: 已接收无返回体

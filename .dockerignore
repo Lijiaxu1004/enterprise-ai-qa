@@ -1,0 +1,14 @@
+node_modules
+**/node_modules
+dist
+**/dist
+build
+artifacts
+coverage
+.git
+.gitignore
+.env
+.env.*
+deploy/.env
+*.log
+*.tsbuildinfo

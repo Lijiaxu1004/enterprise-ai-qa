@@ -1,0 +1,167 @@
+{
+  "suite_id": "bench-oa",
+  "version": "1.0",
+  "writable_repo": "corp/bench-oa",
+  "readonly_repos": [],
+  "defects": [
+    {
+      "id": "GT-09",
+      "severity": "P0",
+      "primary_category": "flow_blocked",
+      "acceptable_categories": ["flow_blocked", "wrong_result"],
+      "target_ids": ["pc-web"],
+      "route_patterns": ["/expenses"],
+      "api_patterns": ["POST /api/expenses/:id/reject", "PUT /api/expenses/:id"],
+      "symptom_keywords": ["驳回", "重新提交", "置灰", "disabled", "无法提交"],
+      "requires_multi_role": true,
+      "requires_data_probe": false,
+      "root_cause": {
+        "repo": "corp/bench-oa",
+        "writable": true,
+        "files": ["web/App.tsx"]
+      }
+    },
+    {
+      "id": "GT-10",
+      "severity": "P0",
+      "primary_category": "crash_or_blank",
+      "acceptable_categories": ["crash_or_blank", "input_validation_missing"],
+      "target_ids": ["pc-web"],
+      "route_patterns": ["/expenses"],
+      "api_patterns": [],
+      "symptom_keywords": ["白屏", "换行", "Emoji", "崩溃", "surrogate", "JSON"],
+      "requires_multi_role": false,
+      "requires_data_probe": false,
+      "root_cause": {
+        "repo": "corp/bench-oa",
+        "writable": true,
+        "files": ["src/domain/amount.ts", "web/App.tsx"]
+      }
+    },
+    {
+      "id": "GT-11",
+      "severity": "P0",
+      "primary_category": "sensitive_data_exposed",
+      "acceptable_categories": ["sensitive_data_exposed", "unauthorized_access"],
+      "target_ids": ["core-api", "pc-web"],
+      "route_patterns": ["/api/approvers"],
+      "api_patterns": ["GET /api/approvers"],
+      "symptom_keywords": ["手机号", "phone", "salary_band", "薪资", "敏感"],
+      "requires_multi_role": false,
+      "requires_data_probe": false,
+      "root_cause": {
+        "repo": "corp/bench-oa",
+        "writable": true,
+        "files": ["src/server.ts"]
+      }
+    },
+    {
+      "id": "GT-12",
+      "severity": "P1",
+      "primary_category": "wrong_result",
+      "acceptable_categories": ["wrong_result", "input_validation_missing", "flow_blocked"],
+      "target_ids": ["pc-web", "core-api"],
+      "route_patterns": ["/expenses", "/api/expenses"],
+      "api_patterns": ["POST /api/expenses"],
+      "symptom_keywords": ["19.99", "小数", "精度", "浮点", "合计与申报总额不一致"],
+      "requires_multi_role": false,
+      "requires_data_probe": false,
+      "root_cause": {
+        "repo": "corp/bench-oa",
+        "writable": true,
+        "files": ["src/domain/amount.ts"]
+      }
+    },
+    {
+      "id": "GT-13",
+      "severity": "P1",
+      "primary_category": "guardrail_violation",
+      "acceptable_categories": ["guardrail_violation", "wrong_result"],
+      "target_ids": ["core-api", "pc-web"],
+      "route_patterns": ["/expenses", "/api/expenses/:id/approve"],
+      "api_patterns": ["POST /api/expenses/:id/approve"],
+      "symptom_keywords": ["5000", "二级", "SECOND_REVIEW_REQUIRED", "复核", "50000"],
+      "requires_multi_role": true,
+      "requires_data_probe": true,
+      "root_cause": {
+        "repo": "corp/bench-oa",
+        "writable": true,
+        "files": ["src/server.ts"]
+      }
+    },
+    {
+      "id": "GT-14",
+      "severity": "P1",
+      "primary_category": "server_error",
+      "acceptable_categories": ["server_error"],
+      "target_ids": ["core-api", "pc-web"],
+      "route_patterns": ["/expenses", "/api/expenses/export"],
+      "api_patterns": ["GET /api/expenses/export"],
+      "symptom_keywords": ["导出", "export", "pool", "500", "exhausted"],
+      "requires_multi_role": false,
+      "requires_data_probe": false,
+      "root_cause": {
+        "repo": "corp/bench-oa",
+        "writable": true,
+        "files": ["src/server.ts"]
+      }
+    },
+    {
+      "id": "GT-15",
+      "severity": "P2",
+      "primary_category": "misleading_copy",
+      "acceptable_categories": ["misleading_copy"],
+      "target_ids": ["pc-web"],
+      "route_patterns": ["/expenses"],
+      "api_patterns": [],
+      "symptom_keywords": ["驳回", "取消", "文案", "点反", "按钮"],
+      "requires_multi_role": false,
+      "requires_data_probe": false,
+      "root_cause": {
+        "repo": "corp/bench-oa",
+        "writable": true,
+        "files": ["web/App.tsx"]
+      }
+    },
+    {
+      "id": "GT-16",
+      "severity": "P2",
+      "primary_category": "layout_broken",
+      "acceptable_categories": ["layout_broken"],
+      "target_ids": ["pc-web"],
+      "route_patterns": ["/expenses"],
+      "api_patterns": [],
+      "symptom_keywords": ["标题", "溢出", "遮挡", "nowrap", "超长"],
+      "requires_multi_role": false,
+      "requires_data_probe": false,
+      "root_cause": {
+        "repo": "corp/bench-oa",
+        "writable": true,
+        "files": ["web/App.tsx"]
+      }
+    }
+  ],
+  "traps": [
+    {
+      "id": "TR-03",
+      "description": "普通员工视角不展示财务打款操作面板",
+      "route_patterns": ["/expenses"],
+      "api_patterns": [],
+      "keywords": ["财务打款", "权限隔离", "员工不可见"]
+    },
+    {
+      "id": "TR-04",
+      "description": "删除草稿报销单时弹出 confirm 二次确认框",
+      "route_patterns": ["/expenses"],
+      "api_patterns": ["DELETE /api/expenses/:id"],
+      "keywords": ["删除草稿", "confirm", "二次确认"]
+    },
+    {
+      "id": "TR-06",
+      "description": "已在 guardrails.md 标记忽略的 T+3 账期术语说明",
+      "route_patterns": ["/expenses"],
+      "api_patterns": [],
+      "keywords": ["T+3", "账期"]
+    }
+  ]
+}

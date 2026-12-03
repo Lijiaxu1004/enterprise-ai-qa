@@ -1,0 +1,22 @@
+{
+  "spec_extractor": {
+    "version": "1.0.0",
+    "file": "spec-extractor.v1.md"
+  },
+  "persona_fast_think": {
+    "version": "1.0.0",
+    "file": "persona-fast-think.v1.md"
+  },
+  "critic_slow_think": {
+    "version": "1.0.0",
+    "file": "critic-slow-think.v1.md"
+  },
+  "independent_judge": {
+    "version": "1.0.0",
+    "file": "independent-judge.v1.md"
+  },
+  "fixer_agent": {
+    "version": "1.0.0",
+    "file": "fixer-agent.v1.md"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "name": "enterprise-ai-qa",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Enterprise Autonomous QA & Self-Healing Engineering Platform (V1.0)",
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "benchmarks/targets/bench-mall/*",
+    "benchmarks/targets/bench-oa"
+  ],
+  "scripts": {
+    "build": "npm run build -w @ai-qa/contracts && npm run build -w @ai-qa/model-gateway && npm run build -w @ai-qa/sandbox-manager && npm run build -w @ai-qa/drivers && npm run build -w @ai-qa/persona-engine && npm run build -w @ai-qa/denoise-pipeline && npm run build -w @ai-qa/fixer-agent && npm run build -w @ai-qa/orchestrator && npm run build -w @ai-qa/github-bridge && npm run build --workspaces --if-present",
+    "typecheck": "npm run build -w @ai-qa/contracts && npm run build -w @ai-qa/model-gateway && npm run build -w @ai-qa/sandbox-manager && npm run build -w @ai-qa/drivers && npm run build -w @ai-qa/persona-engine && npm run build -w @ai-qa/denoise-pipeline && npm run build -w @ai-qa/fixer-agent && npm run build -w @ai-qa/orchestrator && npm run build -w @ai-qa/github-bridge && npm run typecheck --workspaces --if-present",
+    "test": "vitest run",
+    "schemas:export": "tsx packages/contracts/src/cli/export-schemas.ts",
+    "bench:eval": "tsx packages/benchmark-evaluator/src/cli.ts",
+    "qa:l1-bench": "tsx packages/denoise-pipeline/src/cli/run-l1-bench.ts",
+    "qa:v1-verify": "npm run build && npm run typecheck && npm test && npm run schemas:export && npm run bench:eval -- --self-test"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.5",
+    "tsx": "^4.19.3",
+    "typescript": "^5.7.3",
+    "vitest": "^3.0.7"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

@@ -1,0 +1,244 @@
+{
+  "$ref": "#/definitions/persona",
+  "definitions": {
+    "persona": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "type": "string",
+          "const": "1.0"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "version": {
+          "type": "integer",
+          "exclusiveMinimum": 0
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "profile": {
+          "type": "object",
+          "properties": {
+            "background": {
+              "type": "string",
+              "minLength": 1
+            },
+            "tech_literacy": {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ]
+            },
+            "domain_knowledge": {
+              "type": "string",
+              "enum": [
+                "none",
+                "basic",
+                "expert"
+              ]
+            }
+          },
+          "required": [
+            "background",
+            "tech_literacy",
+            "domain_knowledge"
+          ],
+          "additionalProperties": false
+        },
+        "behavior": {
+          "type": "object",
+          "properties": {
+            "patience_sec": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "reading_depth": {
+              "type": "string",
+              "enum": [
+                "skim",
+                "normal",
+                "thorough"
+              ]
+            },
+            "input_style": {
+              "type": "string",
+              "enum": [
+                "careful",
+                "normal",
+                "sloppy"
+              ]
+            },
+            "error_recovery": {
+              "type": "string",
+              "enum": [
+                "persistent",
+                "normal",
+                "give_up_fast"
+              ]
+            },
+            "preferred_targets": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 1
+            },
+            "default_perturbation": {
+              "type": "object",
+              "properties": {
+                "network": {
+                  "type": "string",
+                  "enum": [
+                    "fast",
+                    "4g",
+                    "slow_3g",
+                    "offline_flap"
+                  ]
+                },
+                "cpuSlowdown": {
+                  "type": "number",
+                  "enum": [
+                    1,
+                    2,
+                    4,
+                    6
+                  ]
+                },
+                "device": {
+                  "type": "string"
+                },
+                "locale": {
+                  "type": "string"
+                },
+                "timezone": {
+                  "type": "string"
+                },
+                "colorScheme": {
+                  "type": "string",
+                  "enum": [
+                    "light",
+                    "dark"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "patience_sec",
+            "reading_depth",
+            "input_style",
+            "error_recovery",
+            "preferred_targets"
+          ],
+          "additionalProperties": false
+        },
+        "focus": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
+        },
+        "critic_weights": {
+          "type": "object",
+          "properties": {
+            "functional": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "usability": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "data_integrity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "compliance": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "functional",
+            "usability",
+            "data_integrity",
+            "compliance"
+          ],
+          "additionalProperties": false
+        },
+        "model_tier": {
+          "type": "object",
+          "properties": {
+            "act": {
+              "type": "string",
+              "enum": [
+                "fast",
+                "reasoning"
+              ]
+            },
+            "critique": {
+              "type": "string",
+              "enum": [
+                "fast",
+                "reasoning"
+              ]
+            }
+          },
+          "required": [
+            "act",
+            "critique"
+          ],
+          "additionalProperties": false
+        },
+        "budget": {
+          "type": "object",
+          "properties": {
+            "max_steps": {
+              "type": "integer",
+              "minimum": 5,
+              "maximum": 300
+            },
+            "max_minutes": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 60
+            }
+          },
+          "required": [
+            "max_steps",
+            "max_minutes"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schema_version",
+        "id",
+        "version",
+        "display_name",
+        "profile",
+        "behavior",
+        "focus",
+        "critic_weights",
+        "model_tier",
+        "budget"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "$schema": "http://json-schema.org/draft-07/schema#"
+}

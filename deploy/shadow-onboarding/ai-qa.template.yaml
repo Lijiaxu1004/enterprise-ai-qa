@@ -1,0 +1,81 @@
+# 将本文件复制为被测 GitHub 业务仓库根目录下的 ai-qa.yaml
+version: "1.0"
+project:
+  name: "your-project-name"
+  # 初次接入真实项目建议先设为 L1（仅盲测报告）或 L2（含根因诊断），团队建立信任后切 L3
+  default_mode: "L2"
+
+# 1. 隔离沙箱启动契约（不得包含 privileged / host 网络 / docker.sock）
+sandbox:
+  compose_file: "./docker-compose.qa.yml"
+  healthcheck_urls:
+    - "http://web:3000/health"
+    - "http://api:8080/health"
+  startup_timeout_sec: 120
+  hooks:
+    before_run: "docker compose -f docker-compose.qa.yml exec -T api npm run db:seed:qa"
+    reset_between_rounds: "docker compose -f docker-compose.qa.yml exec -T api npm run db:reset:qa"
+  env_overrides:
+    DISABLE_CAPTCHA: "true"
+    PAYMENT_GATEWAY_MODE: "mock"
+
+# 2. 待测终端入口（支持 web-playwright / h5-playwright / api-critic）
+targets:
+  - id: "pc-web"
+    driver: "web-playwright"
+    base_url: "http://web:3000"
+    viewport:
+      width: 1440
+      height: 900
+  - id: "mobile-h5"
+    driver: "h5-playwright"
+    base_url: "http://web:3000/m"
+    device: "iPhone 14 Pro"
+  - id: "core-api"
+    driver: "api-critic"
+    base_url: "http://api:8080"
+    openapi_spec: "./docs/openapi.yaml"
+
+# 3. 多角色测试账号池（密码通过环境变量注入，严禁明文入库）
+accounts:
+  - role: "customer"
+    username: "qa_user@corp.local"
+    password_env: "QA_USER_PASS"
+  - role: "approver"
+    username: "qa_manager@corp.local"
+    password_env: "QA_MANAGER_PASS"
+
+# 4. 宿主侧只读数据库探针（Tester 仅按名字触发，看不到底层连接与表结构）
+data_probes:
+  records_count:
+    description: "查询测试账号创建的业务记录总数"
+    command: "docker compose -f docker-compose.qa.yml exec -T api npm run -s qa:probe records_count"
+    returns: "number"
+
+# 5. 不可违背的业务红线（防止 AI 将合规流程误判为反人类缺陷）
+business_guardrails:
+  - "大额操作二次风险确认框属于风控合规要求，不得建议移除"
+  - "普通员工角色隐藏财务菜单属于正常的 RBAC 权限隔离设计"
+
+# 6. L2/L3 修复安全边界与验证工具箱
+repair:
+  toolbox:
+    service: "api"
+    workdir: "/app"
+  related_readonly_repos: []
+  allowed_paths:
+    - "src/**"
+    - "web/**"
+  forbidden_paths:
+    - "src/auth/**"
+    - "migrations/**"
+  verify_commands:
+    - "npm run typecheck"
+    - "npm run test:unit"
+    - "npm run build"
+
+# 7. 单次运行熔断与预算上限
+limits:
+  max_rounds: 6
+  max_consecutive_same_issue: 2
+  max_cost_usd: 15.0

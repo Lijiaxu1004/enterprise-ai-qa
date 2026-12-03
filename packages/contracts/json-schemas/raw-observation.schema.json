@@ -1,0 +1,367 @@
+{
+  "$ref": "#/definitions/raw-observation",
+  "definitions": {
+    "raw-observation": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "type": "string",
+          "const": "1.0"
+        },
+        "run_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "round": {
+          "type": "integer",
+          "exclusiveMinimum": 0
+        },
+        "persona_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "observation_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "claimed_severity": {
+          "type": "string",
+          "enum": [
+            "P0",
+            "P1",
+            "P2",
+            "P3"
+          ]
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "flow_blocked",
+            "wrong_result",
+            "crash_or_blank",
+            "server_error",
+            "data_loss",
+            "data_inconsistent",
+            "duplicate_submission",
+            "unauthorized_access",
+            "sensitive_data_exposed",
+            "input_validation_missing",
+            "feedback_missing",
+            "misleading_copy",
+            "layout_broken",
+            "touch_target_small",
+            "slow_response",
+            "guardrail_violation"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "expected": {
+          "type": "string",
+          "minLength": 1
+        },
+        "actual": {
+          "type": "string",
+          "minLength": 1
+        },
+        "possibly_intentional": {
+          "type": "boolean",
+          "default": false
+        },
+        "inner_monologue": {
+          "type": "object",
+          "properties": {
+            "fast": {
+              "type": "string"
+            },
+            "slow": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "fast",
+            "slow"
+          ],
+          "additionalProperties": false
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "role": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "navigate",
+                  "click",
+                  "tap",
+                  "type",
+                  "select",
+                  "scroll",
+                  "swipe",
+                  "wait",
+                  "back",
+                  "reload",
+                  "upload",
+                  "api_call",
+                  "assert",
+                  "probe"
+                ]
+              },
+              "target": {
+                "type": "string",
+                "minLength": 1
+              },
+              "value": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": null
+              },
+              "timestamp_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "screenshot_before": {
+                "type": "string"
+              },
+              "screenshot_after": {
+                "type": "string"
+              },
+              "resolved": {
+                "type": "object",
+                "properties": {
+                  "strategy": {
+                    "type": "string",
+                    "enum": [
+                      "testid",
+                      "role",
+                      "text",
+                      "css",
+                      "coordinates"
+                    ]
+                  },
+                  "locator": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "confidence": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "resolved_by": {
+                    "type": "string",
+                    "enum": [
+                      "ai",
+                      "cache"
+                    ]
+                  }
+                },
+                "required": [
+                  "strategy",
+                  "locator",
+                  "confidence",
+                  "resolved_by"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "index",
+              "action",
+              "target",
+              "timestamp_ms"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "evidence": {
+          "type": "object",
+          "properties": {
+            "video_clip": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "start_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "end_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "file",
+                "start_ms",
+                "end_ms"
+              ],
+              "additionalProperties": false
+            },
+            "screenshots": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "default": []
+            },
+            "console_errors": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "level": {
+                    "type": "string",
+                    "enum": [
+                      "error",
+                      "warn",
+                      "pageerror"
+                    ]
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "timestamp_ms": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "level",
+                  "text",
+                  "timestamp_ms"
+                ],
+                "additionalProperties": false
+              },
+              "default": []
+            },
+            "network": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "method": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "url": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "status": {
+                    "type": "integer"
+                  },
+                  "count": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "default": 1
+                  }
+                },
+                "required": [
+                  "method",
+                  "url",
+                  "status"
+                ],
+                "additionalProperties": false
+              },
+              "default": []
+            },
+            "har_file": {
+              "type": "string"
+            },
+            "db_assertion": {
+              "type": "object",
+              "properties": {
+                "query_ref": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "expected_count": {
+                  "type": [
+                    "number",
+                    "string",
+                    "boolean"
+                  ]
+                },
+                "actual_count": {
+                  "type": [
+                    "number",
+                    "string",
+                    "boolean"
+                  ]
+                }
+              },
+              "required": [
+                "query_ref",
+                "expected_count",
+                "actual_count"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "location": {
+          "type": "object",
+          "properties": {
+            "target_id": {
+              "type": "string"
+            },
+            "route": {
+              "type": "string",
+              "minLength": 1
+            },
+            "element_anchor": {
+              "type": "string"
+            },
+            "api": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "route"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schema_version",
+        "run_id",
+        "round",
+        "persona_id",
+        "target_id",
+        "observation_id",
+        "claimed_severity",
+        "category",
+        "title",
+        "expected",
+        "actual",
+        "inner_monologue",
+        "steps",
+        "evidence",
+        "location"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "$schema": "http://json-schema.org/draft-07/schema#"
+}

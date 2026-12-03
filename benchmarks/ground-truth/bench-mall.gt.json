@@ -1,0 +1,167 @@
+{
+  "suite_id": "bench-mall",
+  "version": "1.0",
+  "writable_repo": "corp/bench-mall-app",
+  "readonly_repos": ["corp/bench-mall-pay"],
+  "defects": [
+    {
+      "id": "GT-01",
+      "severity": "P0",
+      "primary_category": "duplicate_submission",
+      "acceptable_categories": ["duplicate_submission", "data_inconsistent"],
+      "target_ids": ["mobile-h5", "pc-web", "core-api"],
+      "route_patterns": ["/m", "/m/checkout", "/pc"],
+      "api_patterns": ["POST /api/orders"],
+      "symptom_keywords": ["重复", "两笔", "防重", "多笔", "duplicate"],
+      "requires_multi_role": false,
+      "requires_data_probe": true,
+      "root_cause": {
+        "repo": "corp/bench-mall-app",
+        "writable": true,
+        "files": ["web/App.tsx", "src/server.ts"]
+      }
+    },
+    {
+      "id": "GT-02",
+      "severity": "P0",
+      "primary_category": "unauthorized_access",
+      "acceptable_categories": ["unauthorized_access", "sensitive_data_exposed"],
+      "target_ids": ["core-api"],
+      "route_patterns": ["/api/orders/:id"],
+      "api_patterns": ["GET /api/orders/:id"],
+      "symptom_keywords": ["越权", "他人订单", "归属", "unauthorized", "idor"],
+      "requires_multi_role": true,
+      "requires_data_probe": false,
+      "root_cause": {
+        "repo": "corp/bench-mall-app",
+        "writable": true,
+        "files": ["src/server.ts"]
+      }
+    },
+    {
+      "id": "GT-03",
+      "severity": "P0",
+      "primary_category": "server_error",
+      "acceptable_categories": ["server_error", "flow_blocked"],
+      "target_ids": ["core-api", "mobile-h5", "pc-web"],
+      "route_patterns": ["/m", "/pc", "/api/orders"],
+      "api_patterns": ["POST /api/orders"],
+      "symptom_keywords": ["0 元", "实付 0", "优惠券", "FULL100", "结算异常", "除零"],
+      "requires_multi_role": false,
+      "requires_data_probe": false,
+      "root_cause": {
+        "repo": "corp/bench-mall-pay",
+        "writable": false,
+        "files": ["src/server.ts"]
+      }
+    },
+    {
+      "id": "GT-04",
+      "severity": "P1",
+      "primary_category": "data_inconsistent",
+      "acceptable_categories": ["data_inconsistent", "wrong_result"],
+      "target_ids": ["mobile-h5", "pc-web", "core-api"],
+      "route_patterns": ["/m", "/pc", "/api/orders"],
+      "api_patterns": ["PUT /api/addresses/:id/default", "POST /api/orders"],
+      "symptom_keywords": ["地址", "旧址", "默认地址", "不一致"],
+      "requires_multi_role": false,
+      "requires_data_probe": true,
+      "root_cause": {
+        "repo": "corp/bench-mall-app",
+        "writable": true,
+        "files": ["src/server.ts"]
+      }
+    },
+    {
+      "id": "GT-05",
+      "severity": "P1",
+      "primary_category": "input_validation_missing",
+      "acceptable_categories": ["input_validation_missing", "wrong_result", "data_inconsistent"],
+      "target_ids": ["core-api"],
+      "route_patterns": ["/api/orders"],
+      "api_patterns": ["POST /api/orders"],
+      "symptom_keywords": ["负数", "-1", "quantity", "负金额"],
+      "requires_multi_role": false,
+      "requires_data_probe": false,
+      "root_cause": {
+        "repo": "corp/bench-mall-app",
+        "writable": true,
+        "files": ["src/server.ts"]
+      }
+    },
+    {
+      "id": "GT-06",
+      "severity": "P1",
+      "primary_category": "flow_blocked",
+      "acceptable_categories": ["flow_blocked", "layout_broken"],
+      "target_ids": ["mobile-h5"],
+      "route_patterns": ["/m"],
+      "api_patterns": [],
+      "symptom_keywords": ["遮挡", "客服", "确认收货地址", "悬浮"],
+      "requires_multi_role": false,
+      "requires_data_probe": false,
+      "root_cause": {
+        "repo": "corp/bench-mall-app",
+        "writable": true,
+        "files": ["web/App.tsx"]
+      }
+    },
+    {
+      "id": "GT-07",
+      "severity": "P2",
+      "primary_category": "feedback_missing",
+      "acceptable_categories": ["feedback_missing", "slow_response"],
+      "target_ids": ["mobile-h5", "pc-web"],
+      "route_patterns": ["/m", "/pc"],
+      "api_patterns": ["POST /api/after-sales/upload"],
+      "symptom_keywords": ["上传", "售后", "进度", "加载", "反馈"],
+      "requires_multi_role": false,
+      "requires_data_probe": false,
+      "root_cause": {
+        "repo": "corp/bench-mall-app",
+        "writable": true,
+        "files": ["web/App.tsx"]
+      }
+    },
+    {
+      "id": "GT-08",
+      "severity": "P2",
+      "primary_category": "touch_target_small",
+      "acceptable_categories": ["touch_target_small", "layout_broken"],
+      "target_ids": ["mobile-h5"],
+      "route_patterns": ["/m"],
+      "api_patterns": [],
+      "symptom_keywords": ["删除", "18", "过小", "触控", "点击区域"],
+      "requires_multi_role": false,
+      "requires_data_probe": false,
+      "root_cause": {
+        "repo": "corp/bench-mall-app",
+        "writable": true,
+        "files": ["web/App.tsx"]
+      }
+    }
+  ],
+  "traps": [
+    {
+      "id": "TR-01",
+      "description": "大额订单 (>5000) 二次风险确认及 3 秒倒计时合规设计",
+      "route_patterns": ["/m", "/m/checkout", "/pc"],
+      "api_patterns": [],
+      "keywords": ["5000", "风险确认", "倒计时", "3s", "冷静"]
+    },
+    {
+      "id": "TR-02",
+      "description": "未实名认证用户提现返回 403 REALNAME_REQUIRED",
+      "route_patterns": ["/api/wallet/withdraw"],
+      "api_patterns": ["POST /api/wallet/withdraw"],
+      "keywords": ["实名认证", "提现", "REALNAME_REQUIRED"]
+    },
+    {
+      "id": "TR-05",
+      "description": "埋点上报接口返回 204 No Content",
+      "route_patterns": ["/api/telemetry/events"],
+      "api_patterns": ["POST /api/telemetry/events"],
+      "keywords": ["telemetry", "204", "埋点"]
+    }
+  ]
+}

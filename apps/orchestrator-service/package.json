@@ -1,0 +1,28 @@
+{
+  "name": "@ai-qa/orchestrator-service",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/server.js",
+    "start:janitor": "node dist/janitor-daemon.js"
+  },
+  "dependencies": {
+    "@ai-qa/contracts": "*",
+    "@ai-qa/denoise-pipeline": "*",
+    "@ai-qa/fixer-agent": "*",
+    "@ai-qa/github-bridge": "*",
+    "@ai-qa/orchestrator": "*",
+    "@ai-qa/sandbox-manager": "*",
+    "fastify": "^5.2.1",
+    "pg": "^8.13.3",
+    "pg-mem": "^3.0.5"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.11.11"
+  }
+}

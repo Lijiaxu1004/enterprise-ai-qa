@@ -1,0 +1,61 @@
+# 将本文件复制为被测业务仓库的 .github/workflows/ai-qa.yml
+# 需在组织或仓库 Secrets 中配置 AI_QA_RUNNER_SECRET，并将 your-org 替换为平台仓库所属组织名
+name: AI QA Autonomous Gate
+
+on:
+  pull_request:
+    types: [labeled, synchronize]
+  issue_comment:
+    types: [created]
+  schedule:
+    - cron: "0 19 * * *" # 北京时间每日凌晨 03:00 夜间回归
+
+jobs:
+  trigger-on-label:
+    if: github.event_name == 'pull_request' && github.event.action == 'labeled' && startsWith(github.event.label.name, 'ai-qa:')
+    uses: Lijiaxu1004/enterprise-ai-qa/.github/workflows/reusable-ai-qa-trigger.yml@main
+    with:
+      orchestrator_url: "http://orchestrator:4200"
+      event_type: "pull_request_labeled"
+      pr_number: ${{ github.event.pull_request.number }}
+      head_branch: ${{ github.event.pull_request.head.ref }}
+      head_sha: ${{ github.event.pull_request.head.sha }}
+      label: ${{ github.event.label.name }}
+    secrets:
+      AI_QA_RUNNER_SECRET: ${{ secrets.AI_QA_RUNNER_SECRET }}
+
+  supersede-on-push:
+    if: github.event_name == 'pull_request' && github.event.action == 'synchronize'
+    uses: Lijiaxu1004/enterprise-ai-qa/.github/workflows/reusable-ai-qa-trigger.yml@main
+    with:
+      orchestrator_url: "http://orchestrator:4200"
+      event_type: "pull_request_synchronize"
+      pr_number: ${{ github.event.pull_request.number }}
+      head_branch: ${{ github.event.pull_request.head.ref }}
+      head_sha: ${{ github.event.pull_request.head.sha }}
+    secrets:
+      AI_QA_RUNNER_SECRET: ${{ secrets.AI_QA_RUNNER_SECRET }}
+
+  slash-command:
+    if: github.event_name == 'issue_comment' && github.event.issue.pull_request && contains(github.event.comment.body, '/ai-qa')
+    uses: Lijiaxu1004/enterprise-ai-qa/.github/workflows/reusable-ai-qa-trigger.yml@main
+    with:
+      orchestrator_url: "http://orchestrator:4200"
+      event_type: "issue_comment"
+      pr_number: ${{ github.event.issue.number }}
+      head_branch: "main"
+      head_sha: ${{ github.sha }}
+      comment_body: ${{ github.event.comment.body }}
+    secrets:
+      AI_QA_RUNNER_SECRET: ${{ secrets.AI_QA_RUNNER_SECRET }}
+
+  nightly-regression:
+    if: github.event_name == 'schedule'
+    uses: Lijiaxu1004/enterprise-ai-qa/.github/workflows/reusable-ai-qa-trigger.yml@main
+    with:
+      orchestrator_url: "http://orchestrator:4200"
+      event_type: "schedule_nightly"
+      head_branch: "main"
+      head_sha: ${{ github.sha }}
+    secrets:
+      AI_QA_RUNNER_SECRET: ${{ secrets.AI_QA_RUNNER_SECRET }}

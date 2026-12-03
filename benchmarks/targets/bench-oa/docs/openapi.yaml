@@ -1,0 +1,57 @@
+openapi: 3.0.3
+info:
+  title: Bench OA Expense Approval API
+  version: "1.0.0"
+paths:
+  /api/approvers:
+    get:
+      summary: 获取可选审批主管列表（仅公开工号、姓名与部门）
+      responses:
+        "200":
+          description: 审批人基本信息数组
+  /api/expenses:
+    get:
+      summary: 查询报销单列表
+      responses:
+        "200":
+          description: 报销单数组
+    post:
+      summary: 创建报销单草稿或直接提交
+      responses:
+        "201":
+          description: 创建成功
+  /api/expenses/{id}:
+    put:
+      summary: 更新草稿或被驳回的报销单并重新提交
+      responses:
+        "200":
+          description: 更新成功
+    delete:
+      summary: 删除草稿状态报销单
+      responses:
+        "200":
+          description: 删除成功
+  /api/expenses/{id}/approve:
+    post:
+      summary: 经理审批通过报销单
+      responses:
+        "200":
+          description: 审批状态更新
+  /api/expenses/{id}/reject:
+    post:
+      summary: 经理驳回报销单并附退回意见
+      responses:
+        "200":
+          description: 已驳回
+  /api/expenses/{id}/payout:
+    post:
+      summary: 财务确认打款
+      responses:
+        "200":
+          description: 已打款
+  /api/expenses/export:
+    get:
+      summary: 导出报销单 CSV 报表
+      responses:
+        "200":
+          description: CSV 内容

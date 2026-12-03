@@ -1,0 +1,76 @@
+version: "1.0"
+project:
+  name: "bench-mall"
+  default_mode: "L3"
+
+sandbox:
+  compose_file: "./docker-compose.qa.yml"
+  healthcheck_urls:
+    - "http://app:3000/health"
+    - "http://pay-service:4010/health"
+  startup_timeout_sec: 120
+  hooks:
+    before_run: "docker compose -f docker-compose.qa.yml exec -T app npm run db:seed:qa"
+    reset_between_rounds: "docker compose -f docker-compose.qa.yml exec -T app npm run db:reset:qa"
+  env_overrides:
+    DISABLE_CAPTCHA: "true"
+    PAYMENT_GATEWAY_MODE: "mock"
+
+targets:
+  - id: "pc-web"
+    driver: "web-playwright"
+    base_url: "http://app:3000/pc"
+    viewport:
+      width: 1440
+      height: 900
+  - id: "mobile-h5"
+    driver: "h5-playwright"
+    base_url: "http://app:3000/m"
+    device: "iPhone 14 Pro"
+  - id: "core-api"
+    driver: "api-critic"
+    base_url: "http://app:3000"
+    openapi_spec: "./docs/openapi.yaml"
+
+accounts:
+  - role: "customer"
+    username: "buyer@mall.local"
+    password_env: "QA_BUYER_PASS"
+  - role: "other_customer"
+    username: "bob@mall.local"
+    password_env: "QA_BOB_PASS"
+
+data_probes:
+  orders_by_user:
+    description: "查询测试买家当前订单总数"
+    command: "docker compose -f docker-compose.qa.yml exec -T app npm run -s qa:probe orders_by_user buyer@mall.local"
+    returns: "number"
+  latest_order_address:
+    description: "查询测试买家最新一笔订单落库的收货地址摘要"
+    command: "docker compose -f docker-compose.qa.yml exec -T app npm run -s qa:probe latest_order_address buyer@mall.local"
+    returns: "string"
+
+business_guardrails:
+  - "订单实付金额大于 5000 元时弹出的二次风险确认框及 3 秒冷静倒计时属于风控合规要求，不得建议移除"
+  - "未完成实名认证的账号调用钱包提现接口返回拦截提示属于正常业务前置规则"
+
+repair:
+  toolbox:
+    service: "app"
+    workdir: "/app"
+  related_readonly_repos:
+    - repo: "corp/bench-mall-pay"
+      branch: "main"
+  allowed_paths:
+    - "src/**"
+    - "web/**"
+  forbidden_paths:
+    - "src/auth/**"
+  verify_commands:
+    - "npm run typecheck"
+    - "npm run build"
+
+limits:
+  max_rounds: 6
+  max_consecutive_same_issue: 2
+  max_cost_usd: 15.0

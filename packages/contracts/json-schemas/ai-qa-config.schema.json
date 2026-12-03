@@ -1,0 +1,323 @@
+{
+  "$ref": "#/definitions/ai-qa-config",
+  "definitions": {
+    "ai-qa-config": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string",
+          "const": "1.0"
+        },
+        "project": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "default_mode": {
+              "type": "string",
+              "enum": [
+                "L1",
+                "L2",
+                "L3"
+              ],
+              "default": "L2"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "sandbox": {
+          "type": "object",
+          "properties": {
+            "compose_file": {
+              "type": "string",
+              "minLength": 1
+            },
+            "healthcheck_urls": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uri"
+              },
+              "minItems": 1
+            },
+            "startup_timeout_sec": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "default": 120
+            },
+            "hooks": {
+              "type": "object",
+              "properties": {
+                "before_run": {
+                  "type": "string"
+                },
+                "reset_between_rounds": {
+                  "type": "string"
+                },
+                "after_run": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            },
+            "env_overrides": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "compose_file",
+            "healthcheck_urls"
+          ],
+          "additionalProperties": false
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "driver": {
+                "type": "string",
+                "enum": [
+                  "web-playwright",
+                  "h5-playwright",
+                  "api-critic",
+                  "mobile-app"
+                ]
+              },
+              "base_url": {
+                "type": "string",
+                "format": "uri"
+              },
+              "viewport": {
+                "type": "object",
+                "properties": {
+                  "width": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0
+                  },
+                  "height": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0
+                  }
+                },
+                "required": [
+                  "width",
+                  "height"
+                ],
+                "additionalProperties": false
+              },
+              "device": {
+                "type": "string"
+              },
+              "openapi_spec": {
+                "type": "string"
+              },
+              "api_exclude": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "bridge_mocks": {
+                "type": "object",
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "id",
+              "driver",
+              "base_url"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1
+        },
+        "accounts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "role": {
+                "type": "string",
+                "minLength": 1
+              },
+              "username": {
+                "type": "string",
+                "minLength": 1
+              },
+              "password_env": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "role",
+              "username",
+              "password_env"
+            ],
+            "additionalProperties": false
+          },
+          "default": []
+        },
+        "data_probes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "description": {
+                "type": "string",
+                "minLength": 1
+              },
+              "command": {
+                "type": "string",
+                "minLength": 1
+              },
+              "returns": {
+                "type": "string",
+                "enum": [
+                  "number",
+                  "string",
+                  "boolean",
+                  "json"
+                ]
+              }
+            },
+            "required": [
+              "description",
+              "command",
+              "returns"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "business_guardrails": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "default": []
+        },
+        "repair": {
+          "type": "object",
+          "properties": {
+            "toolbox": {
+              "type": "object",
+              "properties": {
+                "service": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "workdir": {
+                  "type": "string",
+                  "default": "/app"
+                }
+              },
+              "required": [
+                "service"
+              ],
+              "additionalProperties": false
+            },
+            "related_readonly_repos": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "repo": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "branch": {
+                    "type": "string",
+                    "default": "main"
+                  }
+                },
+                "required": [
+                  "repo"
+                ],
+                "additionalProperties": false
+              },
+              "default": []
+            },
+            "allowed_paths": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 1
+            },
+            "forbidden_paths": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "default": []
+            },
+            "verify_commands": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "default": []
+            }
+          },
+          "required": [
+            "allowed_paths"
+          ],
+          "additionalProperties": false
+        },
+        "limits": {
+          "type": "object",
+          "properties": {
+            "max_rounds": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12,
+              "default": 6
+            },
+            "max_consecutive_same_issue": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5,
+              "default": 2
+            },
+            "max_cost_usd": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "default": 15
+            }
+          },
+          "additionalProperties": false,
+          "default": {
+            "max_rounds": 6,
+            "max_consecutive_same_issue": 2,
+            "max_cost_usd": 15
+          }
+        }
+      },
+      "required": [
+        "version",
+        "project",
+        "sandbox",
+        "targets"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "$schema": "http://json-schema.org/draft-07/schema#"
+}

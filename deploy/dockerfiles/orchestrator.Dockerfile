@@ -7,7 +7,6 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /workspace
-ENV NODE_ENV=production
 
 COPY package.json tsconfig.base.json ./
 COPY prompts ./prompts
@@ -25,7 +24,9 @@ RUN npm install --no-audit --no-fund \
   && npm run build -w @ai-qa/fixer-agent \
   && npm run build -w @ai-qa/orchestrator \
   && npm run build -w @ai-qa/github-bridge \
-  && npm run build -w @ai-qa/orchestrator-service
+  && npm run build -w @ai-qa/orchestrator-service \
+  && npm prune --omit=dev
 
+ENV NODE_ENV=production
 EXPOSE 4200
 CMD ["node", "apps/orchestrator-service/dist/server.js"]

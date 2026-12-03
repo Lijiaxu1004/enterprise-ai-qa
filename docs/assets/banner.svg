@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 360" width="1280" height="360" role="img" aria-label="Enterprise AI QA Platform Banner">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#07111a"/>
+      <stop offset="50%" stop-color="#0c1f2e"/>
+      <stop offset="100%" stop-color="#07181d"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#34d399"/>
+      <stop offset="50%" stop-color="#22d3ee"/>
+      <stop offset="100%" stop-color="#60a5fa"/>
+    </linearGradient>
+    <radialGradient id="glow1" cx="22%" cy="30%" r="45%">
+      <stop offset="0%" stop-color="#10b981" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#10b981" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="82%" cy="72%" r="45%">
+      <stop offset="0%" stop-color="#06b6d4" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#06b6d4" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#38bdf8" stroke-opacity="0.06" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1280" height="360" rx="18" fill="url(#bg)"/>
+  <rect width="1280" height="360" rx="18" fill="url(#grid)"/>
+  <rect width="1280" height="360" rx="18" fill="url(#glow1)"/>
+  <rect width="1280" height="360" rx="18" fill="url(#glow2)"/>
+  <rect x="1.5" y="1.5" width="1277" height="357" rx="17" fill="none" stroke="#38bdf8" stroke-opacity="0.22" stroke-width="1.5"/>
+
+  <!-- Left Content -->
+  <g transform="translate(68, 66)">
+    <!-- Pill tag -->
+    <rect x="0" y="0" width="276" height="30" rx="15" fill="#0f293a" stroke="#22d3ee" stroke-opacity="0.45" stroke-width="1"/>
+    <circle cx="18" cy="15" r="4.5" fill="#34d399"/>
+    <text x="32" y="20" fill="#a5f3fc" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="13" font-weight="600" letter-spacing="0.8">V1.0 PRODUCTION READY · GITOPS</text>
+
+    <!-- Main Title -->
+    <text x="0" y="92" fill="#f8fafc" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="48" font-weight="800" letter-spacing="-0.5">Enterprise AI QA</text>
+    <rect x="0" y="106" width="388" height="4" rx="2" fill="url(#accent)"/>
+
+    <!-- Subtitle -->
+    <text x="0" y="146" fill="#cbd5e1" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="600">企业级 AI 拟人化自主测试与自我修复闭环平台</text>
+    <text x="0" y="178" fill="#94a3b8" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="15">Autonomous Persona Testing · 7-Stage Denoise Pipeline · L1 / L2 / L3 Self-Healing Loop</text>
+
+    <!-- Feature Chips -->
+    <g transform="translate(0, 204)" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif" font-size="13" font-weight="600">
+      <rect x="0" y="0" width="144" height="32" rx="8" fill="#0d2626" stroke="#34d399" stroke-opacity="0.4"/>
+      <text x="72" y="21" fill="#6ee7b7" text-anchor="middle">PC Web · H5 · API</text>
+
+      <rect x="156" y="0" width="154" height="32" rx="8" fill="#0d2438" stroke="#38bdf8" stroke-opacity="0.4"/>
+      <text x="233" y="21" fill="#7dd3fc" text-anchor="middle">S1–S7 七阶段去噪</text>
+
+      <rect x="322" y="0" width="156" height="32" rx="8" fill="#171f3b" stroke="#818cf8" stroke-opacity="0.45"/>
+      <text x="400" y="21" fill="#c7d2fe" text-anchor="middle">物理隔离 + 越界门禁</text>
+
+      <rect x="490" y="0" width="152" height="32" rx="8" fill="#1f2033" stroke="#f472b6" stroke-opacity="0.4"/>
+      <text x="566" y="21" fill="#fbcfe8" text-anchor="middle">DeepSeek / 多模型路由</text>
+    </g>
+  </g>
+
+  <!-- Right Closed-Loop Visual Diagram -->
+  <g transform="translate(790, 48)">
+    <rect x="0" y="0" width="424" height="264" rx="14" fill="#0a1926" fill-opacity="0.88" stroke="#38bdf8" stroke-opacity="0.28" stroke-width="1.2"/>
+    <text x="24" y="32" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" letter-spacing="1.2">AUTONOMOUS SELF-HEALING LOOP</text>
+
+    <!-- Node 1: Blind Tester -->
+    <rect x="24" y="52" width="176" height="68" rx="10" fill="#0f2b2e" stroke="#34d399" stroke-width="1.2"/>
+    <text x="38" y="77" fill="#6ee7b7" font-family="ui-sans-serif, sans-serif" font-size="13" font-weight="700">01 · Blind Persona Bot</text>
+    <text x="38" y="99" fill="#94a3b8" font-family="ui-sans-serif, PingFang SC, Microsoft YaHei, sans-serif" font-size="12">无源码盲测 · 5 套人格</text>
+
+    <!-- Arrow 1 -> 2 -->
+    <path d="M 204 86 L 224 86" stroke="#38bdf8" stroke-width="2" fill="none"/>
+    <polygon points="222,81 230,86 222,91" fill="#38bdf8"/>
+
+    <!-- Node 2: 7-Stage Denoise -->
+    <rect x="232" y="52" width="168" height="68" rx="10" fill="#0f253a" stroke="#22d3ee" stroke-width="1.2"/>
+    <text x="246" y="77" fill="#67e8f9" font-family="ui-sans-serif, sans-serif" font-size="13" font-weight="700">02 · S1–S7 Denoise</text>
+    <text x="246" y="99" fill="#94a3b8" font-family="ui-sans-serif, PingFang SC, Microsoft YaHei, sans-serif" font-size="12">独立裁判 · 二次复现</text>
+
+    <!-- Arrow 2 -> 3 -->
+    <path d="M 316 124 L 316 146" stroke="#38bdf8" stroke-width="2" fill="none"/>
+    <polygon points="311,144 316,152 321,144" fill="#38bdf8"/>
+
+    <!-- Node 3: Scoped Fixer -->
+    <rect x="232" y="154" width="168" height="68" rx="10" fill="#1b1f3b" stroke="#818cf8" stroke-width="1.2"/>
+    <text x="246" y="179" fill="#a5b4fc" font-family="ui-sans-serif, sans-serif" font-size="13" font-weight="700">03 · L2 / L3 Fixer</text>
+    <text x="246" y="201" fill="#94a3b8" font-family="ui-sans-serif, PingFang SC, Microsoft YaHei, sans-serif" font-size="12">ScopeGuard 越界拦截</text>
+
+    <!-- Arrow 3 -> 4 -->
+    <path d="M 228 188 L 208 188" stroke="#38bdf8" stroke-width="2" fill="none"/>
+    <polygon points="210,183 202,188 210,193" fill="#38bdf8"/>
+
+    <!-- Node 4: GitOps Delivery -->
+    <rect x="24" y="154" width="176" height="68" rx="10" fill="#102822" stroke="#10b981" stroke-width="1.2"/>
+    <text x="38" y="179" fill="#34d399" font-family="ui-sans-serif, sans-serif" font-size="13" font-weight="700">04 · GitOps &amp; Report</text>
+    <text x="38" y="201" fill="#94a3b8" font-family="ui-sans-serif, PingFang SC, Microsoft YaHei, sans-serif" font-size="12">零倒退回归 · Draft PR</text>
+
+    <!-- Loop arrow 4 -> 1 -->
+    <path d="M 112 150 L 112 128" stroke="#34d399" stroke-width="2" stroke-dasharray="4 3" fill="none"/>
+    <polygon points="107,130 112,122 117,130" fill="#34d399"/>
+
+    <!-- Footer telemetry line -->
+    <text x="24" y="246" fill="#64748b" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">15 Workspaces · 48/48 Tests · 12/12 Graduation Gates PASS</text>
+  </g>
+</svg>

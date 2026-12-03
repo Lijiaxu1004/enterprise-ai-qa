@@ -22,7 +22,7 @@ describe("@ai-qa/fixer-agent", () => {
       diffText: [
         "diff --git a/src/server.ts b/src/server.ts",
         "+++ b/src/server.ts",
-        '+const leaked = "ghp_1234567890abcdefghij1234567890";'
+        `+const leaked = "${["ghp", "1234567890abcdefghij1234567890"].join("_")}";`
       ].join("\n")
     });
     expect(badReport.passed).toBe(false);

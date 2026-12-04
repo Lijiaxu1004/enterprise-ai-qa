@@ -8,11 +8,11 @@
 
 🌐 **English** | [简体中文](./README.zh-CN.md) | [繁體中文](./README.zh-TW.md) | [日本語](./README.ja.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md)
 
-[![Release](https://img.shields.io/badge/release-v1.0.0-10b981?style=flat-square)](https://github.com/Lijiaxu1004/enterprise-ai-qa/releases/tag/v1.0.0)
+[![Release](https://img.shields.io/badge/release-v1.1.0-10b981?style=flat-square)](https://github.com/Lijiaxu1004/enterprise-ai-qa/releases/tag/v1.1.0)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7%20Strict-3178c6?style=flat-square&logo=typescript&logoColor=white)](./tsconfig.base.json)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D20-339933?style=flat-square&logo=node.js&logoColor=white)](./package.json)
 [![Docker](https://img.shields.io/badge/Docker-GHCR%20Ready-2496ed?style=flat-square&logo=docker&logoColor=white)](./deploy/docker-compose.platform.yml)
-[![Tests](https://img.shields.io/badge/Tests-48%2F48%20Passing-22c55e?style=flat-square)](#-5-minute-quick-start)
+[![Tests](https://img.shields.io/badge/Tests-52%2F52%20Passing-22c55e?style=flat-square)](#-5-minute-quick-start)
 [![License](https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square)](./LICENSE)
 
 [Quick Start](#-5-minute-quick-start) · [Architecture](#%EF%B8%8F-system-architecture) · [Why Enterprise AI QA](#-why-enterprise-ai-qa) · [GitOps Protocol](#-github-gitops-protocol) · [Design Specs](./docs/README.md)
@@ -108,7 +108,29 @@ flowchart LR
 
 ## 🚀 5-Minute Quick Start
 
-### Option 1: Production Deployment via Docker Compose (GHCR Images)
+### Option 1: Zero-Docker CLI Quick Start (`@ai-qa/cli` — Recommended for First Try)
+
+Test any live PC Web or Mobile H5 URL in 30 seconds with a single `DEEPSEEK_API_KEY` (or Claude / Gemini / OpenAI key) and auto-open the 4-view visual report viewer:
+
+```bash
+git clone https://github.com/Lijiaxu1004/enterprise-ai-qa.git
+cd enterprise-ai-qa
+npm install && npm run build
+
+# 1. Verify Node, local Chrome/Edge, and live LLM connectivity
+export DEEPSEEK_API_KEY="sk-your-key"
+npm run ai-qa -- doctor --ping
+
+# 2. Run autonomous L1 blind testing against any live URL & open report viewer
+npm run ai-qa -- run https://your-staging-app.com --personas pm,novice --focus "Checkout flow" --open
+
+# 3. Browse past runs or scaffold ai-qa.yaml in any repository
+npm run ai-qa -- list
+npm run ai-qa -- report
+npm run ai-qa -- init ./path/to/your-repo
+```
+
+### Option 2: Production Deployment via Docker Compose (Public GHCR Images)
 
 ```bash
 git clone https://github.com/Lijiaxu1004/enterprise-ai-qa.git

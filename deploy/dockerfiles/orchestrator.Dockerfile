@@ -12,6 +12,7 @@ COPY package.json tsconfig.base.json ./
 COPY prompts ./prompts
 COPY configs ./configs
 COPY packages ./packages
+COPY apps/report-web ./apps/report-web
 COPY apps/orchestrator-service ./apps/orchestrator-service
 
 RUN npm install --no-audit --no-fund \
@@ -24,6 +25,8 @@ RUN npm install --no-audit --no-fund \
   && npm run build -w @ai-qa/fixer-agent \
   && npm run build -w @ai-qa/orchestrator \
   && npm run build -w @ai-qa/github-bridge \
+  && npm run build -w @ai-qa/report-web \
+  && npm run build -w @ai-qa/cli \
   && npm run build -w @ai-qa/orchestrator-service \
   && npm prune --omit=dev
 

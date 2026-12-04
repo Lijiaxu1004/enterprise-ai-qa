@@ -64,7 +64,6 @@ jobs:
           push: true
           tags: |
             ghcr.io/${{ steps.meta.outputs.owner_lc }}/${{ matrix.image }}:${{ github.ref_name }}
-            ghcr.io/${{ steps.meta.outputs.owner_lc }}/${{ matrix.image }}:v1.0.0
             ghcr.io/${{ steps.meta.outputs.owner_lc }}/${{ matrix.image }}:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max

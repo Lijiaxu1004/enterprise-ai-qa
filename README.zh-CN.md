@@ -8,11 +8,11 @@
 
 🌐 [English](./README.md) | **简体中文** | [繁體中文](./README.zh-TW.md) | [日本語](./README.ja.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md)
 
-[![Release](https://img.shields.io/badge/release-v1.0.0-10b981?style=flat-square)](https://github.com/Lijiaxu1004/enterprise-ai-qa/releases/tag/v1.0.0)
+[![Release](https://img.shields.io/badge/release-v1.1.0-10b981?style=flat-square)](https://github.com/Lijiaxu1004/enterprise-ai-qa/releases/tag/v1.1.0)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7%20Strict-3178c6?style=flat-square&logo=typescript&logoColor=white)](./tsconfig.base.json)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D20-339933?style=flat-square&logo=node.js&logoColor=white)](./package.json)
 [![Docker](https://img.shields.io/badge/Docker-GHCR%20Ready-2496ed?style=flat-square&logo=docker&logoColor=white)](./deploy/docker-compose.platform.yml)
-[![Tests](https://img.shields.io/badge/Tests-48%2F48%20Passing-22c55e?style=flat-square)](#-5-分钟快速开始)
+[![Tests](https://img.shields.io/badge/Tests-52%2F52%20Passing-22c55e?style=flat-square)](#-5-分钟快速开始)
 [![License](https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square)](./LICENSE)
 
 [快速开始](#-5-分钟快速开始) · [架构设计](#%EF%B8%8F-系统架构全景) · [核心对比](#-为什么选择-enterprise-ai-qa) · [GitOps 指令](#-github-gitops-交互协议) · [设计规格库](./docs/README.md)
@@ -108,7 +108,29 @@ flowchart LR
 
 ## 🚀 5 分钟快速开始
 
-### 方式一：Docker Compose 一键部署（拉取 GHCR 镜像）
+### 方式一：零 Docker CLI 30 秒极速试用（`@ai-qa/cli` — 首次体验最推荐）
+
+只需一个 `DEEPSEEK_API_KEY`（或 Claude / Gemini / OpenAI Key），一行命令即可对任意线上/本地 PC Web 或手机 H5 地址执行 L1 拟人化盲测，并自动弹出 4 视图可视化验收报告：
+
+```bash
+git clone https://github.com/Lijiaxu1004/enterprise-ai-qa.git
+cd enterprise-ai-qa
+npm install && npm run build
+
+# 1. 一键体检本地环境（Node、Chrome 浏览器与大模型在线连通性）
+export DEEPSEEK_API_KEY="sk-your-key"
+npm run ai-qa -- doctor --ping
+
+# 2. 对任意 URL 执行 L1 盲测并自动打开可视化报告站
+npm run ai-qa -- run https://your-staging-app.com --personas pm,novice --focus "核心业务流程" --open
+
+# 3. 查看历史记录、回看报告或在业务仓库初始化 ai-qa.yaml
+npm run ai-qa -- list
+npm run ai-qa -- report
+npm run ai-qa -- init ./path/to/your-repo
+```
+
+### 方式二：Docker Compose 生产一键部署（直接拉取公开 GHCR 镜像）
 
 ```bash
 git clone https://github.com/Lijiaxu1004/enterprise-ai-qa.git

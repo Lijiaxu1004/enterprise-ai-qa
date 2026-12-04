@@ -1,8 +1,8 @@
 {
   "name": "enterprise-ai-qa",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "Enterprise Autonomous QA & Self-Healing Engineering Platform (V1.0)",
+  "description": "Enterprise Autonomous QA & Self-Healing Engineering Platform (V1.1)",
   "type": "module",
   "workspaces": [
     "apps/*",
@@ -11,8 +11,9 @@
     "benchmarks/targets/bench-oa"
   ],
   "scripts": {
-    "build": "npm run build -w @ai-qa/contracts && npm run build -w @ai-qa/model-gateway && npm run build -w @ai-qa/sandbox-manager && npm run build -w @ai-qa/drivers && npm run build -w @ai-qa/persona-engine && npm run build -w @ai-qa/denoise-pipeline && npm run build -w @ai-qa/fixer-agent && npm run build -w @ai-qa/orchestrator && npm run build -w @ai-qa/github-bridge && npm run build --workspaces --if-present",
-    "typecheck": "npm run build -w @ai-qa/contracts && npm run build -w @ai-qa/model-gateway && npm run build -w @ai-qa/sandbox-manager && npm run build -w @ai-qa/drivers && npm run build -w @ai-qa/persona-engine && npm run build -w @ai-qa/denoise-pipeline && npm run build -w @ai-qa/fixer-agent && npm run build -w @ai-qa/orchestrator && npm run build -w @ai-qa/github-bridge && npm run typecheck --workspaces --if-present",
+    "ai-qa": "node packages/cli/dist/bin.js",
+    "build": "npm run build -w @ai-qa/contracts && npm run build -w @ai-qa/model-gateway && npm run build -w @ai-qa/sandbox-manager && npm run build -w @ai-qa/drivers && npm run build -w @ai-qa/persona-engine && npm run build -w @ai-qa/denoise-pipeline && npm run build -w @ai-qa/fixer-agent && npm run build -w @ai-qa/orchestrator && npm run build -w @ai-qa/github-bridge && npm run build -w @ai-qa/report-web && npm run build --workspaces --if-present",
+    "typecheck": "npm run build -w @ai-qa/contracts && npm run build -w @ai-qa/model-gateway && npm run build -w @ai-qa/sandbox-manager && npm run build -w @ai-qa/drivers && npm run build -w @ai-qa/persona-engine && npm run build -w @ai-qa/denoise-pipeline && npm run build -w @ai-qa/fixer-agent && npm run build -w @ai-qa/orchestrator && npm run build -w @ai-qa/github-bridge && npm run build -w @ai-qa/report-web && npm run typecheck --workspaces --if-present",
     "test": "vitest run",
     "schemas:export": "tsx packages/contracts/src/cli/export-schemas.ts",
     "bench:eval": "tsx packages/benchmark-evaluator/src/cli.ts",

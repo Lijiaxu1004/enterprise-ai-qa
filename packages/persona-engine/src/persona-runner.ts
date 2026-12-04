@@ -35,6 +35,18 @@ export const FastThinkOutputSchema = z.object({
 });
 export type FastThinkOutput = z.infer<typeof FastThinkOutputSchema>;
 
+export interface PersonaStepProgressEvent {
+  personaId: string;
+  goalId: string;
+  stepNumber: number;
+  maxSteps: number;
+  action: string;
+  target: string;
+  expect: string;
+  outcome: string;
+  frustration: number;
+}
+
 export interface PersonaGoalRunOptions {
   runId: string;
   round: number;
@@ -46,6 +58,7 @@ export interface PersonaGoalRunOptions {
   sessionHandle: SessionHandle;
   ledger: CoverageLedger;
   maxStepsOverride?: number | undefined;
+  onStep?: ((event: PersonaStepProgressEvent) => void) | undefined;
 }
 
 export interface PersonaGoalRunResult {
@@ -254,9 +267,21 @@ export class PersonaAgentRunner {
         ]
       });
 
-      const parsedFast = FastThinkOutputSchema.safeParse(
-        JSON.parse(fastResp.text)
-      );
+      let rawParsedFast: unknown;
+      try {
+        const cleaned = fastResp.text
+          .trim()
+          .replace(/^```(?:json)?\s*/i, "")
+          .replace(/\s*```$/i, "")
+          .trim();
+        rawParsedFast = JSON.parse(cleaned);
+      } catch {
+        driverErrorCount += 1;
+        if (driverErrorCount >= 3) break;
+        continue;
+      }
+
+      const parsedFast = FastThinkOutputSchema.safeParse(rawParsedFast);
       if (!parsedFast.success) {
         driverErrorCount += 1;
         if (driverErrorCount >= 3) break;
@@ -296,6 +321,18 @@ export class PersonaAgentRunner {
         step: actResult.step,
         expect: decision.expect,
         outcomeDetail
+      });
+
+      options.onStep?.({
+        personaId: persona.id,
+        goalId: goal.id,
+        stepNumber: stepNum,
+        maxSteps,
+        action: decision.action.action,
+        target: decision.action.target,
+        expect: decision.expect,
+        outcome: outcomeDetail,
+        frustration
       });
 
       if (actResult.outcome.kind === "driver_error") {

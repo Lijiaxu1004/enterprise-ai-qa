@@ -26,6 +26,7 @@ import {
   type EmbedResponse,
   type GatewayAuditRecord,
   type ProviderKind,
+  type RouteTargetConfig,
   type TierRoutingMap
 } from "./types.js";
 
@@ -85,6 +86,19 @@ export function createDefaultMockRouting(): TierRoutingMap {
   };
 }
 
+export function isVisionCapableTarget(target: RouteTargetConfig): boolean {
+  if (target.supportsVision !== undefined) return target.supportsVision;
+  if (target.provider === "gemini" || target.provider === "anthropic" || target.provider === "mock") {
+    return true;
+  }
+  const base = (target.baseUrl ?? "").toLowerCase();
+  const model = target.model.toLowerCase();
+  if (base.includes("deepseek.com") || model.startsWith("deepseek-")) {
+    return false;
+  }
+  return true;
+}
+
 export function createRoutingFromEnv(
   env: Record<string, string | undefined> = process.env
 ): TierRoutingMap {
@@ -93,6 +107,9 @@ export function createRoutingFromEnv(
   const openaiKey = env["OPENAI_API_KEY"]?.trim();
   const anthropicKey = env["ANTHROPIC_API_KEY"]?.trim();
   const geminiKey = env["GEMINI_API_KEY"]?.trim();
+  const visionKey = env["VISION_API_KEY"]?.trim();
+  const visionBaseUrl = env["VISION_BASE_URL"]?.trim() || "https://api.openai.com/v1";
+  const visionModel = env["VISION_MODEL"]?.trim() || "gpt-4.1-mini";
 
   if (deepseekKey) {
     const dsBaseUrl = env["DEEPSEEK_BASE_URL"]?.trim() || "https://api.deepseek.com/v1";
@@ -101,6 +118,7 @@ export function createRoutingFromEnv(
       baseUrl: dsBaseUrl,
       apiKey: deepseekKey,
       model,
+      supportsVision: false,
       pricing: { inputPerMillionUsd: 0.27, outputPerMillionUsd: 1.1 }
     });
     base.fast.primary = dsTarget(env["DEEPSEEK_MODEL_FAST"] ?? "deepseek-chat");
@@ -115,6 +133,7 @@ export function createRoutingFromEnv(
         provider: "gemini",
         model: env["MODEL_FAST"] ?? "gemini-2.5-flash",
         apiKey: geminiKey,
+        supportsVision: true,
         pricing: { inputPerMillionUsd: 0.3, outputPerMillionUsd: 2.5 }
       };
     }
@@ -122,8 +141,19 @@ export function createRoutingFromEnv(
       provider: "gemini",
       model: env["MODEL_JUDGE"] ?? "gemini-2.5-pro",
       apiKey: geminiKey,
+      supportsVision: true,
       pricing: { inputPerMillionUsd: 1.25, outputPerMillionUsd: 10.0 }
     };
+    if (deepseekKey) {
+      // Upgrade reasoning Critic to vision-capable Gemini when paired with DeepSeek fast loop
+      base.reasoning.primary = {
+        provider: "gemini",
+        model: env["MODEL_REASONING"] ?? "gemini-2.5-flash",
+        apiKey: geminiKey,
+        supportsVision: true,
+        pricing: { inputPerMillionUsd: 0.3, outputPerMillionUsd: 2.5 }
+      };
+    }
   }
 
   if (anthropicKey) {
@@ -132,12 +162,14 @@ export function createRoutingFromEnv(
         provider: "anthropic",
         model: env["MODEL_REASONING"] ?? "claude-sonnet-4-20250514",
         apiKey: anthropicKey,
+        supportsVision: true,
         pricing: { inputPerMillionUsd: 3.0, outputPerMillionUsd: 15.0 }
       };
       base.coding.primary = {
         provider: "anthropic",
         model: env["MODEL_CODING"] ?? "claude-sonnet-4-20250514",
         apiKey: anthropicKey,
+        supportsVision: true,
         pricing: { inputPerMillionUsd: 3.0, outputPerMillionUsd: 15.0 }
       };
     } else if (!geminiKey) {
@@ -145,6 +177,7 @@ export function createRoutingFromEnv(
         provider: "anthropic",
         model: env["MODEL_JUDGE"] ?? "claude-sonnet-4-20250514",
         apiKey: anthropicKey,
+        supportsVision: true,
         pricing: { inputPerMillionUsd: 3.0, outputPerMillionUsd: 15.0 }
       };
     }
@@ -156,6 +189,7 @@ export function createRoutingFromEnv(
         provider: "openai-compatible",
         model: env["MODEL_FAST"] ?? "gpt-4.1-mini",
         apiKey: openaiKey,
+        supportsVision: true,
         pricing: { inputPerMillionUsd: 0.4, outputPerMillionUsd: 1.6 }
       };
     }
@@ -164,20 +198,23 @@ export function createRoutingFromEnv(
         provider: "openai-compatible",
         model: env["MODEL_JUDGE"] ?? "gpt-4.1",
         apiKey: openaiKey,
+        supportsVision: true,
         pricing: { inputPerMillionUsd: 2.0, outputPerMillionUsd: 8.0 }
       };
     }
-    if (!deepseekKey && !anthropicKey) {
+    if (!deepseekKey && !anthropicKey && !geminiKey) {
       base.reasoning.primary = {
         provider: "openai-compatible",
         model: env["MODEL_REASONING"] ?? "gpt-4.1",
         apiKey: openaiKey,
+        supportsVision: true,
         pricing: { inputPerMillionUsd: 2.0, outputPerMillionUsd: 8.0 }
       };
       base.coding.primary = {
         provider: "openai-compatible",
         model: env["MODEL_CODING"] ?? "gpt-4.1",
         apiKey: openaiKey,
+        supportsVision: true,
         pricing: { inputPerMillionUsd: 2.0, outputPerMillionUsd: 8.0 }
       };
     }
@@ -187,6 +224,22 @@ export function createRoutingFromEnv(
       apiKey: openaiKey,
       pricing: { inputPerMillionUsd: 0.02, outputPerMillionUsd: 0 }
     };
+  }
+
+  // Dedicated OpenAI-compatible Vision endpoint (e.g. Qwen-VL, GLM-4V, SiliconFlow) for Critic & Judge
+  if (visionKey) {
+    const vTarget = {
+      provider: "openai-compatible" as const,
+      baseUrl: visionBaseUrl,
+      apiKey: visionKey,
+      model: visionModel,
+      supportsVision: true,
+      pricing: { inputPerMillionUsd: 0.5, outputPerMillionUsd: 1.5 }
+    };
+    base.reasoning.primary = vTarget;
+    if (!geminiKey && !anthropicKey) {
+      base.judge.primary = vTarget;
+    }
   }
 
   return base;

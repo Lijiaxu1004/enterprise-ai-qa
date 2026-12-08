@@ -39,6 +39,7 @@ export interface RouteTargetConfig {
   baseUrl?: string | undefined;
   apiKey?: string | undefined;
   pricing: ModelPricing;
+  supportsVision?: boolean | undefined;
 }
 
 export interface TierRoutingEntry {

@@ -17,7 +17,9 @@ const BOOLEAN_FLAGS = new Set([
   "mock",
   "json",
   "force",
-  "ping"
+  "ping",
+  "vision",
+  "no-vision"
 ]);
 
 export function parseCliArgs(argv: string[]): ParsedCliArgs {
@@ -164,6 +166,7 @@ export function renderHelpText(): string {
     "  --budget <usd>            Hard USD budget limit via HTTP 402 breaker (default: 2.0)",
     "  --allow-host <hostname>   Extra allowed egress hostname (repeatable)",
     "  --artifacts <dir>         Artifacts output directory (default: ./artifacts)",
+    "  --vision / --no-vision    Attach real PNG screenshots to Critic & Judge (auto when vision model configured)",
     "  --open                    Auto-launch report-web in browser when run finishes",
     "  --port <n>                Port for report-web (default: 8080)",
     "  --mock                    Use offline mock LLM routing (CI / smoke tests)",

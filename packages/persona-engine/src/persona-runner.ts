@@ -58,6 +58,8 @@ export interface PersonaGoalRunOptions {
   sessionHandle: SessionHandle;
   ledger: CoverageLedger;
   maxStepsOverride?: number | undefined;
+  artifactsDir?: string | undefined;
+  enableVision?: boolean | undefined;
   onStep?: ((event: PersonaStepProgressEvent) => void) | undefined;
 }
 
@@ -173,7 +175,9 @@ export class PersonaAgentRunner {
     const allObservations: RawObservation[] = [];
     let finalGoalScores: CriticScores | undefined;
 
-    let currentObs = await driver.observe(sessionHandle, { includeScreenshot: false });
+    let currentObs = await driver.observe(sessionHandle, {
+      includeScreenshot: options.enableVision === true && Boolean(options.artifactsDir)
+    });
     if (currentObs.url) {
       ledger.recordRouteVisit(currentObs.url, persona.id);
     }
@@ -207,7 +211,9 @@ export class PersonaAgentRunner {
         latestEvidence: evidence,
         mobileGeometry: latestMobileGeometry,
         observationIdPrefix: `obs_${persona.id}`,
-        observationCounterStart: obsCounter
+        observationCounterStart: obsCounter,
+        artifactsDir: options.artifactsDir,
+        enableVision: options.enableVision
       });
       obsCounter = res.nextObservationCounter;
       allObservations.push(...res.observations);

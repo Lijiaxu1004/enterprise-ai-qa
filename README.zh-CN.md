@@ -8,11 +8,11 @@
 
 🌐 [English](./README.md) | **简体中文** | [繁體中文](./README.zh-TW.md) | [日本語](./README.ja.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md)
 
-[![Release](https://img.shields.io/badge/release-v1.1.0-10b981?style=flat-square)](https://github.com/Lijiaxu1004/enterprise-ai-qa/releases/tag/v1.1.0)
+[![Release](https://img.shields.io/badge/release-v2.0.0-10b981?style=flat-square)](https://github.com/Lijiaxu1004/enterprise-ai-qa/releases/tag/v2.0.0)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7%20Strict-3178c6?style=flat-square&logo=typescript&logoColor=white)](./tsconfig.base.json)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D20-339933?style=flat-square&logo=node.js&logoColor=white)](./package.json)
 [![Docker](https://img.shields.io/badge/Docker-GHCR%20Ready-2496ed?style=flat-square&logo=docker&logoColor=white)](./deploy/docker-compose.platform.yml)
-[![Tests](https://img.shields.io/badge/Tests-52%2F52%20Passing-22c55e?style=flat-square)](#-5-分钟快速开始)
+[![Tests](https://img.shields.io/badge/Tests-55%2F55%20Passing-22c55e?style=flat-square)](#-5-分钟快速开始)
 [![License](https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square)](./LICENSE)
 
 [快速开始](#-5-分钟快速开始) · [架构设计](#%EF%B8%8F-系统架构全景) · [核心对比](#-为什么选择-enterprise-ai-qa) · [GitOps 指令](#-github-gitops-交互协议) · [设计规格库](./docs/README.md)
@@ -96,8 +96,8 @@ flowchart LR
    - `Finding → FixTicket (qa_feedback.json)` 彻底剥离人格独白、得分与回归脚本；Fixer 零 GitHub 推送凭据。
    - **6 条 `ScopeGuard` 硬门禁**：拦截 `forbidden_paths`、平台保护文件、锁文件、删除单测或净削减断言、超 400 行 Diff 及密钥泄露；合理修改单测放行并在 Draft PR 醒目标注 `⚠️`。
    - **跨仓边界铁律**：L2 支持跨只读关联仓定位根因；L3 严禁改动下游只读仓，100% 转建跨仓 Issue；Draft PR 目标分支锁定原 PR 功能分支，**永不触碰 `main`**。
-4. **⚡ 原生支持 DeepSeek 与多厂商五档路由（`@ai-qa/model-gateway`）**
-   - 仅配 `DEEPSEEK_API_KEY` 即可开箱驱动全链路（自动纯文本适配 + 零成本本地向量聚类），补充 `ANTHROPIC_API_KEY` / `GEMINI_API_KEY` / `OPENAI_API_KEY` 自动启用跨厂商 S4 双评。
+4. **⚡ 原生支持 DeepSeek 与 V2.0 真视觉多模态审校（`@ai-qa/model-gateway`）**
+   - 仅配 `DEEPSEEK_API_KEY` 即可开箱驱动全链路（自动安全纯文本降级）；叠加 `VISION_API_KEY`（兼容 Qwen-VL / GLM-4V / OpenAI）/ `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` 后自动开启**真视觉多模态审校**，`Critic` 与 `S4 独立裁判`直接读取真实截图（`image_base64`）核查排版截断、遮挡与图文一致性幻觉。
    - Run 级临时令牌用完即吊销，按 Token 实时计费，超限触发 **HTTP 402 硬熔断**。
 5. **📊 轻量化 4 视图只读报告站（`@ai-qa/report-web`）**
    - 零登录、无数据库、产物 `:ro` 只读挂载：商业就绪度总览与收敛曲线、人格时间轴回放、缺陷证据与 Before/After 卷帘对比滑块、零 Token 防倒退与测试改动审计。

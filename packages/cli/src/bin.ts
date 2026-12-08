@@ -97,6 +97,11 @@ export async function executeCli(argv: string[]): Promise<number> {
   const budgetStr = getStringFlag(parsed.flags, "budget");
   const portStr = getStringFlag(parsed.flags, "port");
   const openReport = getBoolFlag(parsed.flags, "open");
+  const visionFlag = getBoolFlag(parsed.flags, "no-vision")
+    ? false
+    : getBoolFlag(parsed.flags, "vision")
+      ? true
+      : undefined;
 
   const res = await runAutonomousQaCommand({
     url,
@@ -112,6 +117,7 @@ export async function executeCli(argv: string[]): Promise<number> {
     mock: getBoolFlag(parsed.flags, "mock"),
     json: getBoolFlag(parsed.flags, "json"),
     openReport,
+    vision: visionFlag,
     reportPort: portStr ? Number(portStr) : undefined
   });
 

@@ -74,6 +74,8 @@ export interface DenoisePipelineInput {
   previousFindings?: Finding[] | undefined;
   personaScoreSamples?: PersonaScoreSample[] | undefined;
   reproducer?: ReproducerExecutorFn | undefined;
+  artifactsDir?: string | undefined;
+  enableVisionJudge?: boolean | undefined;
 }
 
 export interface DenoisePipelineResult {

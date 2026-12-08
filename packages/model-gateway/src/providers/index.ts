@@ -56,7 +56,10 @@ export class OpenAICompatibleProvider implements ModelProviderAdapter {
     request: CompleteRequest
   ): Promise<ProviderCompleteOutput> {
     const baseUrl = (target.baseUrl ?? "https://api.openai.com/v1").replace(/\/$/, "");
-    const isDeepSeek = baseUrl.toLowerCase().includes("deepseek.com");
+    const isDeepSeek =
+      baseUrl.toLowerCase().includes("deepseek.com") ||
+      target.model.toLowerCase().startsWith("deepseek-");
+    const allowImages = target.supportsVision ?? !isDeepSeek;
     const apiKey =
       target.apiKey ??
       (isDeepSeek ? process.env["DEEPSEEK_API_KEY"] : undefined) ??
@@ -67,41 +70,53 @@ export class OpenAICompatibleProvider implements ModelProviderAdapter {
     }
 
     const isReasonerModel = target.model.toLowerCase().includes("reasoner");
-    const messages = request.messages.map((m) => ({
-      role: m.role,
-      content:
-        typeof m.content === "string"
-          ? m.content
-          : isDeepSeek
-            ? flattenContentToText(m.content)
-            : m.content.map((part) =>
-                part.type === "text"
-                  ? { type: "text", text: part.text }
-                  : {
-                      type: "image_url",
-                      image_url: { url: `data:${part.mimeType};base64,${part.data}` }
-                    }
-              )
-    }));
+    const buildMessages = (withImages: boolean) =>
+      request.messages.map((m) => ({
+        role: m.role,
+        content:
+          typeof m.content === "string"
+            ? m.content
+            : !withImages
+              ? flattenContentToText(m.content)
+              : m.content.map((part) =>
+                  part.type === "text"
+                    ? { type: "text", text: part.text }
+                    : {
+                        type: "image_url",
+                        image_url: { url: `data:${part.mimeType};base64,${part.data}` }
+                      }
+                )
+      }));
 
-    const resp = await fetch(`${baseUrl}/chat/completions`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${apiKey}`
-      },
-      body: JSON.stringify({
-        model: target.model,
-        messages,
-        ...(request.temperature !== undefined && !isReasonerModel
-          ? { temperature: request.temperature }
-          : {}),
-        ...(request.max_tokens !== undefined ? { max_tokens: request.max_tokens } : {}),
-        ...(request.response_format === "json" && !isReasonerModel
-          ? { response_format: { type: "json_object" } }
-          : {})
-      })
-    });
+    const hasImageParts = request.messages.some(
+      (m) => Array.isArray(m.content) && m.content.some((p) => p.type === "image_base64")
+    );
+
+    const doFetch = (withImages: boolean) =>
+      fetch(`${baseUrl}/chat/completions`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${apiKey}`
+        },
+        body: JSON.stringify({
+          model: target.model,
+          messages: buildMessages(withImages),
+          ...(request.temperature !== undefined && !isReasonerModel
+            ? { temperature: request.temperature }
+            : {}),
+          ...(request.max_tokens !== undefined ? { max_tokens: request.max_tokens } : {}),
+          ...(request.response_format === "json" && !isReasonerModel
+            ? { response_format: { type: "json_object" } }
+            : {})
+        })
+      });
+
+    let resp = await doFetch(allowImages);
+    // If an OpenAI-compatible provider rejects image_url parts with 400/422, safely degrade to text-only
+    if (!resp.ok && allowImages && hasImageParts && (resp.status === 400 || resp.status === 422)) {
+      resp = await doFetch(false);
+    }
 
     if (!resp.ok) {
       const errBody = await resp.text().catch(() => "");
@@ -117,10 +132,14 @@ export class OpenAICompatibleProvider implements ModelProviderAdapter {
       usage?: { prompt_tokens?: number; completion_tokens?: number };
     };
     const text = data.choices?.[0]?.message?.content ?? "";
+    const fallbackPromptLen = request.messages.reduce(
+      (acc, m) => acc + flattenContentToText(m.content).length,
+      0
+    );
     return {
       text,
       usage: {
-        inputTokens: data.usage?.prompt_tokens ?? estimateTokens(JSON.stringify(messages)),
+        inputTokens: data.usage?.prompt_tokens ?? estimateTokens(String(fallbackPromptLen)),
         outputTokens: data.usage?.completion_tokens ?? estimateTokens(text)
       }
     };

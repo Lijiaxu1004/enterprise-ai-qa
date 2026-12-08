@@ -8,11 +8,11 @@
 
 🌐 **English** | [简体中文](./README.zh-CN.md) | [繁體中文](./README.zh-TW.md) | [日本語](./README.ja.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md)
 
-[![Release](https://img.shields.io/badge/release-v1.1.0-10b981?style=flat-square)](https://github.com/Lijiaxu1004/enterprise-ai-qa/releases/tag/v1.1.0)
+[![Release](https://img.shields.io/badge/release-v2.0.0-10b981?style=flat-square)](https://github.com/Lijiaxu1004/enterprise-ai-qa/releases/tag/v2.0.0)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7%20Strict-3178c6?style=flat-square&logo=typescript&logoColor=white)](./tsconfig.base.json)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D20-339933?style=flat-square&logo=node.js&logoColor=white)](./package.json)
 [![Docker](https://img.shields.io/badge/Docker-GHCR%20Ready-2496ed?style=flat-square&logo=docker&logoColor=white)](./deploy/docker-compose.platform.yml)
-[![Tests](https://img.shields.io/badge/Tests-52%2F52%20Passing-22c55e?style=flat-square)](#-5-minute-quick-start)
+[![Tests](https://img.shields.io/badge/Tests-55%2F55%20Passing-22c55e?style=flat-square)](#-5-minute-quick-start)
 [![License](https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square)](./LICENSE)
 
 [Quick Start](#-5-minute-quick-start) · [Architecture](#%EF%B8%8F-system-architecture) · [Why Enterprise AI QA](#-why-enterprise-ai-qa) · [GitOps Protocol](#-github-gitops-protocol) · [Design Specs](./docs/README.md)
@@ -96,8 +96,8 @@ flowchart LR
    - `Finding → FixTicket (qa_feedback.json)` strips persona monologues, scores, and regression scripts before reaching Fixer; Fixer holds zero GitHub push credentials.
    - **6-Rule `ScopeGuard`**: blocks `forbidden_paths`, protected CI/config files, lockfiles, deleted tests or net assertion reduction, `>400` diff lines, and leaked secrets; valid test edits are allowed and prominently flagged `⚠️` in the Draft PR.
    - **Cross-Repo Boundary**: L2 diagnoses across read-only related repos; L3 strictly writes only to the triggered repo and converts downstream root causes into cross-repo Issues (100% rate). Draft PRs always target the PR feature branch — **never `main`**.
-4. **⚡ Native DeepSeek & Multi-Vendor Model Gateway (`@ai-qa/model-gateway`)**
-   - Works out-of-the-box with a single `DEEPSEEK_API_KEY` (automatic text-safe adaptation + zero-cost local clustering embeddings), or combine `ANTHROPIC_API_KEY` / `GEMINI_API_KEY` / `OPENAI_API_KEY` for automatic cross-vendor S4 judging.
+4. **⚡ Native DeepSeek & Multimodal Vision Gateway (`@ai-qa/model-gateway`)**
+   - Works out-of-the-box with a single `DEEPSEEK_API_KEY` (automatic text-safe degradation), or pair with `VISION_API_KEY` (Qwen-VL / GLM-4V / OpenAI) / `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` to enable **V2.0 True Vision Auditing** where `Critic` and `S4 Independent Judge` directly inspect real screenshots (`image_base64`) to catch visual overlaps, clipping, and text-vs-image hallucinations.
    - Run-scoped tokens are revoked upon completion; real-time USD metering triggers hard **HTTP 402** circuit breaking on budget limits.
 5. **📊 Lightweight 4-View Read-Only Report Viewer (`@ai-qa/report-web`)**
    - Zero login, zero database, mounted `:ro`: **Readiness Overview & Convergence Chart**, **Persona Timeline Replay**, **Defect Evidence & Interactive Before/After Slider**, and **Zero-Token Regression & Test-Edit Audit**.

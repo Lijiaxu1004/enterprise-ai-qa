@@ -14,6 +14,7 @@
    - `verdict_severity`：合理等级是什么？**原则上只能维持或降级**；仅当存在硬性客观信号（5xx / 越权 2xx / `data_probes` 不符）时才允许上调等级。
    - `evidence_consistent`：标题与 `actual` 描述是否与附带证据严格一致？
 2. 若观察带有 `possibly_intentional: true` 且你判定属于合理合规或业务前置规则（例如大额二次风控确认、未实名提现拦截、权限菜单隔离），必须输出 `is_real_defect: false` 与 `suspected_design_intent: true`。
+3. **多模态视觉一致核验**：当附带真实页面截图（`attached_vision_screenshots`）时，请对照截图画面亲自核实 `title` 与 `actual` 所声称的错位、遮挡、白屏或报错是否真实存在于画面中；若文字声称白屏/遮挡但截图中界面完好无损，必须判定 `evidence_consistent: false` 并拦截该幻觉误报！
 
 ## 输出格式（严格 JSON）
 ```json

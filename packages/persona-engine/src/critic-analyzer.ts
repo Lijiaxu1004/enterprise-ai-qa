@@ -10,8 +10,10 @@ import {
   type Step
 } from "@ai-qa/contracts";
 import type { MobileGeometryReport } from "@ai-qa/drivers";
+import type { MessageContentPart } from "@ai-qa/model-gateway";
 import type { ModelGatewayClient } from "./gateway-client.js";
 import { PromptLibrary } from "./prompt-loader.js";
+import { loadEvidenceImageParts, parseModelJsonSafe } from "./vision-loader.js";
 
 export type CriticTriggerReason =
   | "expectation_mismatch"
@@ -72,6 +74,8 @@ export interface CriticAnalyzeInput {
   mobileGeometry?: MobileGeometryReport | undefined;
   observationIdPrefix: string;
   observationCounterStart: number;
+  artifactsDir?: string | undefined;
+  enableVision?: boolean | undefined;
 }
 
 export interface CriticAnalyzeOutput {
@@ -106,6 +110,14 @@ export class CriticAnalyzer {
 
   async analyze(input: CriticAnalyzeInput): Promise<CriticAnalyzeOutput> {
     const recentSteps = input.stepsHistory.slice(-12);
+    const { parts: imageParts, attachedFiles } =
+      input.enableVision === false
+        ? { parts: [], attachedFiles: [] }
+        : loadEvidenceImageParts(input.latestEvidence.screenshots, {
+            artifactsDir: input.artifactsDir,
+            maxImages: 3
+          });
+
     const userPayload = {
       persona: {
         id: input.persona.id,
@@ -127,8 +139,17 @@ export class CriticAnalyzer {
         screenshots: [r.step.screenshot_before, r.step.screenshot_after].filter(Boolean)
       })),
       evidence: input.latestEvidence,
+      ...(attachedFiles.length > 0 ? { attached_vision_screenshots: attachedFiles } : {}),
       ...(input.mobileGeometry ? { mobile_geometry: input.mobileGeometry } : {})
     };
+
+    const userContent: string | MessageContentPart[] =
+      imageParts.length > 0
+        ? [
+            { type: "text", text: JSON.stringify(userPayload, null, 2) },
+            ...imageParts
+          ]
+        : JSON.stringify(userPayload, null, 2);
 
     const resp = await this.gateway.complete({
       tier: input.persona.model_tier.critique,
@@ -136,11 +157,11 @@ export class CriticAnalyzer {
       temperature: 0.2,
       messages: [
         { role: "system", content: this.prompts.getTemplate("critic_slow_think") },
-        { role: "user", content: JSON.stringify(userPayload, null, 2) }
+        { role: "user", content: userContent }
       ]
     });
 
-    const parsedJson = JSON.parse(resp.text) as unknown;
+    const parsedJson = parseModelJsonSafe(resp.text);
     const validated = CriticResponseSchema.safeParse(parsedJson);
     if (!validated.success) {
       return {

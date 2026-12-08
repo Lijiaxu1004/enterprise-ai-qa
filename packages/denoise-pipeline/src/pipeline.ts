@@ -66,12 +66,16 @@ export class SevenStageDenoisePipeline {
     const s3 = runStage3ObjectiveConsistency(s2.candidates);
     auditTrail.push(...s3.audit);
 
-    // S4: Cross-Provider Independent Judge + Code-level Anti-Upgrade Lock
+    // S4: Cross-Provider Independent Judge + Code-level Anti-Upgrade Lock + Vision Audit
     const s4 = await runStage4IndependentJudge(
       s3.candidates,
       input.businessGuardrailTexts,
       this.gateway,
-      this.prompts
+      this.prompts,
+      {
+        artifactsDir: input.artifactsDir,
+        enableVision: input.enableVisionJudge
+      }
     );
     auditTrail.push(...s4.audit);
 

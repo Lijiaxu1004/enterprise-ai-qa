@@ -24,7 +24,8 @@ import {
 import {
   buildModelGatewayServer,
   createDefaultMockRouting,
-  createRoutingFromEnv
+  createRoutingFromEnv,
+  isVisionCapableTarget
 } from "@ai-qa/model-gateway";
 import {
   CoverageLedger,
@@ -69,6 +70,7 @@ export interface RunCommandOptions {
   json?: boolean | undefined;
   openReport?: boolean | undefined;
   reportPort?: number | undefined;
+  vision?: boolean | undefined;
   cwd?: string | undefined;
   personasDir?: string | undefined;
 }
@@ -188,8 +190,16 @@ export async function runAutonomousQaCommand(
   // 2. Boot in-process Model Gateway (DeepSeek / multi-vendor or offline --mock)
   const routing = options.mock ? createDefaultMockRouting() : createRoutingFromEnv();
   const usingMock = routing.reasoning.primary.provider === "mock";
+  const criticVisionEnabled =
+    options.vision !== false &&
+    (options.vision === true || isVisionCapableTarget(routing.reasoning.primary));
+  const judgeVisionEnabled =
+    options.vision !== false &&
+    (options.vision === true || isVisionCapableTarget(routing.judge.primary));
+
   log(
     `\n[2/4] Model Gateway ready: ${routing.reasoning.primary.provider}/${routing.reasoning.primary.model}` +
+      ` | Vision(critic=${criticVisionEnabled}, judge=${judgeVisionEnabled})` +
       (usingMock && !options.mock
         ? " (no API key found; running in mock mode — set DEEPSEEK_API_KEY for live LLM)"
         : "")
@@ -281,6 +291,8 @@ export async function runAutonomousQaCommand(
             sessionHandle,
             ledger,
             maxStepsOverride: maxSteps,
+            artifactsDir: runArtifactsDir,
+            enableVision: criticVisionEnabled,
             onStep: (ev) => {
               log(
                 `     [${ev.personaId}] step ${ev.stepNumber}/${ev.maxSteps} | ${ev.action}(${ev.target.slice(0, 32)}) -> ${ev.outcome}`
@@ -342,6 +354,8 @@ export async function runAutonomousQaCommand(
       businessGuardrailTexts: guardrails.map((g) => g.heading),
       objectiveMetaByObservationId: objectiveMetaByObs,
       personaScoreSamples: scoreSamples,
+      artifactsDir: runArtifactsDir,
+      enableVisionJudge: judgeVisionEnabled,
       reproducer: async ({ candidate }) => {
         if (candidate.observation.steps.length === 0) return { reproduced: false };
         const rep = await driver.replay(sessionHandle, candidate.observation.steps, {

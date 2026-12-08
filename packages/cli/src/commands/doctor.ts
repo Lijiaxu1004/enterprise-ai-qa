@@ -1,7 +1,11 @@
 import { existsSync, mkdirSync, accessSync, constants } from "node:fs";
 import { resolve } from "node:path";
 import { resolveLocalBrowserExecutable } from "@ai-qa/drivers";
-import { buildModelGatewayServer, createRoutingFromEnv } from "@ai-qa/model-gateway";
+import {
+  buildModelGatewayServer,
+  createRoutingFromEnv,
+  isVisionCapableTarget
+} from "@ai-qa/model-gateway";
 import { loadLocalEnvFiles, maskSecret } from "../env-loader.js";
 
 export interface DoctorCheckItem {
@@ -49,12 +53,25 @@ export async function runDoctorCommand(options: {
   const judgeModel = `${routing.judge.primary.provider}/${routing.judge.primary.model}`;
   const isMock = primaryProvider === "mock";
 
+  const criticVision = isVisionCapableTarget(routing.reasoning.primary);
+  const judgeVision = isVisionCapableTarget(routing.judge.primary);
+
   checks.push({
     name: "LLM Routing",
     ok: true,
     detail: isMock
-      ? "mock (set DEEPSEEK_API_KEY / ANTHROPIC_API_KEY / GEMINI_API_KEY / OPENAI_API_KEY for live runs)"
+      ? "mock (set DEEPSEEK_API_KEY / GEMINI_API_KEY / ANTHROPIC_API_KEY / OPENAI_API_KEY for live runs)"
       : `primary=${primaryProvider}/${primaryModel}, judge=${judgeModel}, deepseek=${maskSecret(process.env["DEEPSEEK_API_KEY"])}`
+  });
+
+  checks.push({
+    name: "Vision Audit",
+    ok: true,
+    detail: isMock
+      ? "mock-multimodal (ready for local test)"
+      : criticVision || judgeVision
+        ? `enabled (critic=${criticVision}, judge=${judgeVision})`
+        : "text-only fallback (add GEMINI_API_KEY, OPENAI_API_KEY, or VISION_API_KEY to enable screenshot inspection)"
   });
 
   // 4. Artifacts directory writable

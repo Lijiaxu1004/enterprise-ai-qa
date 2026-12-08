@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { SeverityEnum } from "@ai-qa/contracts";
-import { type ModelGatewayClient, PromptLibrary } from "@ai-qa/persona-engine";
+import type { MessageContentPart } from "@ai-qa/model-gateway";
+import {
+  loadEvidenceImageParts,
+  type ModelGatewayClient,
+  parseModelJsonSafe,
+  PromptLibrary
+} from "@ai-qa/persona-engine";
 import {
   type DenoiseAuditEvent,
   type DenoiseCandidate,
@@ -26,7 +32,8 @@ export async function runStage4IndependentJudge(
   candidates: DenoiseCandidate[],
   businessGuardrails: string[],
   gateway: ModelGatewayClient,
-  prompts = new PromptLibrary()
+  prompts = new PromptLibrary(),
+  visionOptions: { artifactsDir?: string | undefined; enableVision?: boolean | undefined } = {}
 ): Promise<{ candidates: DenoiseCandidate[]; audit: DenoiseAuditEvent[] }> {
   const audit: DenoiseAuditEvent[] = [];
   const systemPrompt = prompts.getTemplate("independent_judge");
@@ -34,6 +41,14 @@ export async function runStage4IndependentJudge(
   for (const c of candidates) {
     if (c.rejected) continue;
     const obs = c.observation;
+
+    const { parts: imageParts, attachedFiles } =
+      visionOptions.enableVision === false
+        ? { parts: [], attachedFiles: [] }
+        : loadEvidenceImageParts(obs.evidence.screenshots, {
+            artifactsDir: visionOptions.artifactsDir,
+            maxImages: 2
+          });
 
     // Strip all persona identity & emotional monologue before sending to independent judge
     const sanitizedPayload = {
@@ -46,9 +61,18 @@ export async function runStage4IndependentJudge(
       has_objective_signal: c.hasObjectiveSignal,
       location: obs.location,
       evidence: obs.evidence,
+      ...(attachedFiles.length > 0 ? { attached_vision_screenshots: attachedFiles } : {}),
       steps_count: obs.steps.length,
       business_guardrails: businessGuardrails
     };
+
+    const userContent: string | MessageContentPart[] =
+      imageParts.length > 0
+        ? [
+            { type: "text", text: JSON.stringify(sanitizedPayload, null, 2) },
+            ...imageParts
+          ]
+        : JSON.stringify(sanitizedPayload, null, 2);
 
     try {
       const resp = await gateway.complete({
@@ -57,11 +81,11 @@ export async function runStage4IndependentJudge(
         temperature: 0,
         messages: [
           { role: "system", content: systemPrompt },
-          { role: "user", content: JSON.stringify(sanitizedPayload, null, 2) }
+          { role: "user", content: userContent }
         ]
       });
 
-      const parsed = JudgeVerdictSchema.safeParse(JSON.parse(resp.text));
+      const parsed = JudgeVerdictSchema.safeParse(parseModelJsonSafe(resp.text));
       if (!parsed.success) {
         audit.push({
           stage: "S4",

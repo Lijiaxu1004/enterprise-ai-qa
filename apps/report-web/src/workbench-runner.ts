@@ -149,7 +149,15 @@ const defaultPromptsDir = existsSync(resolve(currentDir, "../../../prompts"))
   : resolve(currentDir, "../../prompts");
 
 function loadEnvIfPresent(): void {
-  const candidates = [resolve(process.cwd(), ".env"), resolve(process.cwd(), "deploy/.env")];
+  const candidates = [
+    resolve(process.cwd(), ".env"),
+    resolve(process.cwd(), "deploy/.env"),
+    resolve(process.cwd(), "../deploy/.env"),
+    resolve(process.cwd(), "../../deploy/.env"),
+    resolve(currentDir, "../../deploy/.env"),
+    resolve(currentDir, "../../../deploy/.env"),
+    resolve(currentDir, "../../../../deploy/.env")
+  ];
   for (const filePath of candidates) {
     if (!existsSync(filePath)) continue;
     const raw = readFileSync(filePath, "utf8");
@@ -175,7 +183,7 @@ async function tryPreLogin(
   username: string,
   password: string,
   storageStatePath: string
-): Promise<{ ok: boolean; reason?: string }> {
+): Promise<{ ok: boolean; reason?: string; postLoginUrl?: string }> {
   const browser = await launchHeadlessBrowser();
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
@@ -185,7 +193,8 @@ async function tryPreLogin(
     let passInput = page.locator('input[type="password"]:visible').first();
     if ((await passInput.count()) === 0) {
       const trigger = page
-        .locator('button:visible:has-text("登录"), a:visible:has-text("登录"), button:visible:has-text("Login"), button:visible:has-text("Sign in")')
+        .locator('button:visible, a:visible')
+        .filter({ hasText: /登\s*录|login|sign\s*in/i })
         .first();
       if ((await trigger.count()) > 0) {
         await trigger.click().catch(() => {});
@@ -201,18 +210,62 @@ async function tryPreLogin(
       return { ok: false, reason: "No visible password field found" };
     }
     const userInput = page
-      .locator('input[type="text"]:visible, input[type="email"]:visible, input[name*="user" i]:visible, input[name*="account" i]:visible')
+      .locator(
+        'input:not([type="password"]):not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):visible'
+      )
       .first();
-    if ((await userInput.count()) > 0) {
-      await userInput.fill(username);
+    if ((await userInput.count()) === 0) {
+      return { ok: false, reason: "No visible username/account field found" };
     }
+    await userInput.click().catch(() => {});
+    await userInput.fill(username);
+    await passInput.click().catch(() => {});
     await passInput.fill(password);
-    const btn = page.locator('form button[type="submit"]:visible, button:visible:has-text("登录")').last();
-    if ((await btn.count()) > 0) await btn.click();
-    else await passInput.press("Enter");
-    await page.waitForTimeout(2500);
+
+    const btn = page
+      .locator('button:visible, [role="button"]:visible, input[type="submit"]:visible')
+      .filter({ hasText: /登\s*录|sign\s*in|log\s*in|submit/i })
+      .first();
+    if ((await btn.count()) > 0) {
+      await btn.click();
+    } else {
+      const formSubmit = page.locator('form button[type="submit"]:visible').first();
+      if ((await formSubmit.count()) > 0) await formSubmit.click();
+      else await passInput.press("Enter");
+    }
+
+    // Wait up to 6s for SPA route change or password field disappearance
+    for (let i = 0; i < 12; i++) {
+      await page.waitForTimeout(500);
+      const stillHasPass = (await page.locator('input[type="password"]:visible').count()) > 0;
+      const curUrl = page.url();
+      if (!stillHasPass && !/login/i.test(curUrl)) {
+        break;
+      }
+    }
+
+    const postLoginUrl = page.url();
+    const stillOnLogin =
+      (await page.locator('input[type="password"]:visible').count()) > 0;
+    if (stillOnLogin) {
+      const errSnippet = (await page.locator("body").innerText().catch(() => ""))
+        .replace(/\s+/g, " ")
+        .slice(0, 180);
+      return {
+        ok: false,
+        reason: `登录后仍停留在登录页 (${postLoginUrl})，请检查账号/密码是否正确 (${errSnippet})`
+      };
+    }
+
     await context.storageState({ path: storageStatePath });
-    return { ok: true };
+    const sessionEntries = await page
+      .evaluate(() => {
+        const ss = (globalThis as { sessionStorage?: Storage }).sessionStorage;
+        return ss ? Object.entries(ss) : [];
+      })
+      .catch(() => [] as Array<[string, string]>);
+    writeFileSync(`${storageStatePath}.session.json`, JSON.stringify(sessionEntries), "utf8");
+    return { ok: true, postLoginUrl };
   } finally {
     await context.close().catch(() => {});
     await browser.close().catch(() => {});
@@ -564,15 +617,27 @@ export class WorkbenchCoordinator {
 
     try {
       let storageStatePath: string | undefined;
+      let startBaseUrl = req.url;
+      let preLoginFailed = false;
       if (req.username && req.password) {
         this.appendLog(job, `正在执行预登录 (${req.username})...`);
         const candidate = join(runDir, ".prelogin-state.json");
         const loginRes = await tryPreLogin(req.url, req.username, req.password, candidate);
         if (loginRes.ok) {
           storageStatePath = candidate;
-          this.appendLog(job, `预登录成功，已注入隔离会话凭证`);
+          if (loginRes.postLoginUrl) {
+            try {
+              if (new URL(loginRes.postLoginUrl).origin === parsedUrl.origin) {
+                startBaseUrl = loginRes.postLoginUrl;
+              }
+            } catch {
+              // keep req.url
+            }
+          }
+          this.appendLog(job, `预登录成功，已注入隔离会话凭证 -> ${startBaseUrl}`);
         } else {
-          this.appendLog(job, `预登录跳过 (${loginRes.reason})，继续匿名探索`);
+          preLoginFailed = true;
+          this.appendLog(job, `预登录失败 (${loginRes.reason})，继续尝试探索但结果将受限`);
         }
       }
 
@@ -602,7 +667,7 @@ export class WorkbenchCoordinator {
         runId: job.runId,
         round: 1,
         targetId,
-        baseUrl: req.url,
+        baseUrl: startBaseUrl,
         roles: [
           {
             role: "default",
@@ -639,6 +704,7 @@ export class WorkbenchCoordinator {
       const objectiveMeta: Record<string, ObservationObjectiveMeta> = {};
       const timelines: Array<Record<string, unknown>> = [];
       const scoreSamples: PersonaScoreSample[] = [];
+      let totalDriverErrors = 0;
       let budgetTripped = false;
 
       for (const persona of personas) {
@@ -666,6 +732,7 @@ export class WorkbenchCoordinator {
               }
             });
             observations.push(...res.observations);
+            totalDriverErrors += res.driverErrorCount;
             if (res.latestMobileGeometry) {
               const geo: MobileGeometryReport = res.latestMobileGeometry;
               for (const o of res.observations) {
@@ -731,10 +798,28 @@ export class WorkbenchCoordinator {
         (acc, t) => acc + (Array.isArray(t.steps) ? t.steps.length : 0),
         0
       );
-      const effectiveReadinessScore =
+      let effectiveReadinessScore =
         totalStepsExecuted === 0 ? 0 : denoised.readiness.readinessScore;
-      const effectiveReadinessVerdict =
+      let effectiveReadinessVerdict =
         totalStepsExecuted === 0 ? "blocked" : denoised.readiness.verdict;
+
+      if (totalDriverErrors > 0 && effectiveReadinessScore > 0) {
+        effectiveReadinessScore = Math.max(
+          0,
+          effectiveReadinessScore - Math.min(30, totalDriverErrors * 10)
+        );
+        if (effectiveReadinessScore < 80 && effectiveReadinessVerdict === "ready") {
+          effectiveReadinessVerdict = "conditional";
+        }
+      }
+      if (preLoginFailed) {
+        effectiveReadinessScore = Math.min(effectiveReadinessScore, 40);
+        effectiveReadinessVerdict = "blocked";
+        this.appendLog(
+          job,
+          "警告：提供的账号预登录失败，未能进入登录后的业务流程，就绪度已限制为 blocked。"
+        );
+      }
       if (totalStepsExecuted === 0) {
         this.appendLog(
           job,

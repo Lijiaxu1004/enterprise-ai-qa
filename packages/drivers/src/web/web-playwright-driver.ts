@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { Browser, BrowserContext, Page } from "playwright-core";
 import type {
@@ -184,6 +184,23 @@ export class WebPlaywrightDriver implements Driver {
           ? { storageState: rSpec.auth.file }
           : {})
       });
+
+      if (rSpec.auth.type === "storage_state") {
+        const sessionJsonPath = `${rSpec.auth.file}.session.json`;
+        if (existsSync(sessionJsonPath)) {
+          const sessionEntries = readFileSync(sessionJsonPath, "utf8");
+          await context.addInitScript(`
+            (() => {
+              try {
+                const entries = ${sessionEntries};
+                for (const [k, v] of entries) {
+                  window.sessionStorage.setItem(k, v);
+                }
+              } catch {}
+            })();
+          `);
+        }
+      }
 
       if (this.options.bridgeMocks && Object.keys(this.options.bridgeMocks).length > 0) {
         const serializedMocks = JSON.stringify(this.options.bridgeMocks);
@@ -374,7 +391,13 @@ export class WebPlaywrightDriver implements Driver {
           "a, button, input, textarea, select, [role='button'], [role='link'], [role='dialog']"
         )
       );
-      const nodes = interactives.slice(0, 120).map((el) => {
+      const nodes = interactives
+        .filter((el) => {
+          const rect = el.getBoundingClientRect();
+          return rect.width > 2 && rect.height > 2;
+        })
+        .slice(0, 120)
+        .map((el) => {
         const rect = el.getBoundingClientRect();
         const htmlEl = el as HTMLElement & { disabled?: boolean; value?: string };
         const role =

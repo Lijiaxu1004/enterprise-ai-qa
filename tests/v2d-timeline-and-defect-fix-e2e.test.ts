@@ -300,4 +300,104 @@ describe("V2-D Persona Timeline Telemetry & Defect Self-Healing E2E", () => {
     await page.getByRole("tab", { name: /2\. 人格视角时间轴回放/ }).click();
     await page.getByText(/全站页面覆盖清单/).waitFor({ state: "visible", timeout: 5000 });
   }, 60_000);
+
+  it("penetrates hash-router SPA login with sessionStorage token and caps score when login fails", async () => {
+    const artifactsRoot = createTempDir("v301-login-art-");
+    const targetServer = createServer((_req, res) => {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end(`<!doctype html><html><body>
+        <div id="app"></div>
+        <script>
+          function render() {
+            const hash = location.hash || '#/login';
+            const authed = sessionStorage.getItem('auth_token') === 'valid-jwt';
+            if (!authed && hash !== '#/login') { location.hash = '#/login'; return; }
+            if (authed && (hash === '#/login' || hash === '')) { location.hash = '#/dashboard'; return; }
+            if (hash === '#/login') {
+              app.innerHTML = '<h2>登录账号</h2><input id="acc" placeholder="账号"><input id="pwd" type="password" placeholder="密码"><button id="btn">登录</button><div id="err"></div>';
+              document.getElementById('btn').onclick = () => {
+                if (document.getElementById('acc').value === 'admin' && document.getElementById('pwd').value === 'pass123') {
+                  sessionStorage.setItem('auth_token', 'valid-jwt');
+                  location.hash = '#/dashboard';
+                } else {
+                  document.getElementById('err').textContent = '账号或密码错误';
+                }
+              };
+            } else {
+              app.innerHTML = '<nav><a href="#/dashboard">概览</a><a href="#/orders">订单</a><a href="#/users">用户</a></nav><h1>后台工作台 ' + hash + '</h1>';
+            }
+          }
+          window.addEventListener('hashchange', render);
+          render();
+        </script>
+      </body></html>`);
+    });
+    await new Promise<void>((r) => targetServer.listen(0, "127.0.0.1", () => r()));
+    cleanups.push(() => new Promise((r) => targetServer.close(() => r())));
+    const addr = targetServer.address() as { port: number };
+
+    const app = await buildReportWebServer({ artifactsRoot, readOnly: false });
+    await app.listen({ host: "127.0.0.1", port: 0 });
+    cleanups.push(() => app.close());
+    const reportAddr = app.server.address() as { port: number };
+    const baseUrl = `http://127.0.0.1:${reportAddr.port}`;
+
+    // 1. Wrong password -> must NOT score 100 / ready!
+    const badRes = await fetch(`${baseUrl}/api/workbench/runs`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        url: `http://127.0.0.1:${addr.port}/`,
+        target: "web",
+        personas: ["picky-pm"],
+        username: "admin",
+        password: "wrong-password",
+        maxSteps: 3,
+        mock: true
+      })
+    });
+    const badJob = (await badRes.json()) as { jobId: string; status: string; readinessScore: number | null; verdict: string | null };
+    let badDone = badJob;
+    for (let i = 0; i < 40; i++) {
+      await new Promise((r) => setTimeout(r, 400));
+      badDone = (await (await fetch(`${baseUrl}/api/workbench/jobs/${badJob.jobId}`)).json()) as typeof badJob;
+      if (badDone.status === "completed" || badDone.status === "failed") break;
+    }
+    expect(badDone.status).toBe("completed");
+    expect(badDone.verdict).toBe("blocked");
+    expect(badDone.readinessScore ?? 100).toBeLessThanOrEqual(40);
+
+    // 2. Correct credentials -> penetrates login, restores sessionStorage, discovers #/orders & #/users!
+    const okRes = await fetch(`${baseUrl}/api/workbench/runs`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        url: `http://127.0.0.1:${addr.port}/`,
+        target: "web",
+        personas: ["picky-pm"],
+        username: "admin",
+        password: "pass123",
+        maxSteps: 6,
+        crawlAllPages: true,
+        mock: true
+      })
+    });
+    const okJob = (await okRes.json()) as { jobId: string; runId: string; status: string };
+    let okDone = okJob;
+    for (let i = 0; i < 60; i++) {
+      await new Promise((r) => setTimeout(r, 400));
+      okDone = (await (await fetch(`${baseUrl}/api/workbench/jobs/${okJob.jobId}`)).json()) as typeof okJob;
+      if (okDone.status === "completed" || okDone.status === "failed") break;
+    }
+    expect(okDone.status).toBe("completed");
+
+    const bundle = (await (await fetch(`${baseUrl}/api/runs/${okJob.runId}`)).json()) as RunReportBundle;
+    const tl = bundle.timelines[0]!;
+    expect(tl.discoveredRoutes).toEqual(
+      expect.arrayContaining(["/#/dashboard", "/#/orders", "/#/users"])
+    );
+    expect(tl.visitedRoutes).toEqual(
+      expect.arrayContaining(["/#/dashboard", "/#/orders", "/#/users"])
+    );
+  }, 60_000);
 });

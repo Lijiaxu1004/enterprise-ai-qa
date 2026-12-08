@@ -9,6 +9,10 @@ import {
   loadRunReportBundle,
   resolveSafeArtifactFile
 } from "./bundle-loader.js";
+import {
+  WorkbenchCoordinator,
+  WorkbenchReadOnlyError
+} from "./workbench-runner.js";
 
 const MIME_BY_EXT: Record<string, string> = {
   ".png": "image/png",
@@ -26,6 +30,7 @@ const MIME_BY_EXT: Record<string, string> = {
 
 export interface ReportWebOptions {
   artifactsRoot: string;
+  readOnly?: boolean | undefined;
 }
 
 export async function buildReportWebServer(
@@ -34,7 +39,39 @@ export async function buildReportWebServer(
   const app = Fastify({ logger: false });
   await app.register(cors, { origin: true });
 
+  const workbench = new WorkbenchCoordinator(options.artifactsRoot, {
+    readOnly: options.readOnly
+  });
+
   app.get("/health", async () => ({ status: "ok", service: "report-web" }));
+
+  app.get("/favicon.ico", async (_req, reply) => reply.code(204).send());
+
+  app.get("/api/workbench/capabilities", async () => workbench.getCapabilities());
+
+  app.get("/api/workbench/jobs", async () => ({ jobs: workbench.listJobs() }));
+
+  app.get<{ Params: { jobId: string } }>("/api/workbench/jobs/:jobId", async (req, reply) => {
+    const job = workbench.getJob(req.params.jobId);
+    if (!job) {
+      return reply.code(404).send({ error: "Workbench job not found" });
+    }
+    return reply.send(job);
+  });
+
+  app.post("/api/workbench/runs", async (req, reply) => {
+    try {
+      const job = workbench.startRun(req.body);
+      return reply.code(202).send(job);
+    } catch (err) {
+      if (err instanceof WorkbenchReadOnlyError) {
+        return reply.code(403).send({ error: err.message });
+      }
+      return reply.code(400).send({
+        error: err instanceof Error ? err.message : "Invalid workbench run request"
+      });
+    }
+  });
 
   app.get("/api/runs", async () => {
     return { runs: listRunSummaries(options.artifactsRoot) };
@@ -77,7 +114,11 @@ export async function buildReportWebServer(
     await app.register(fastifyStatic, { root: publicDir, prefix: "/" });
     app.setNotFoundHandler(async (req, reply) => {
       const pathname = req.url.split("?")[0] ?? "/";
-      if (pathname === "/" || /^\/runs\/[a-zA-Z0-9._-]+$/.test(pathname)) {
+      if (
+        pathname === "/" ||
+        pathname === "/workbench" ||
+        /^\/runs\/[a-zA-Z0-9._-]+$/.test(pathname)
+      ) {
         return reply.sendFile("index.html");
       }
       return reply.code(404).send({ error: "Not found" });

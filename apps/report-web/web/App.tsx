@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import type { RunReportBundle, RunSummaryItem } from "../src/bundle-loader";
 import { BeforeAfterSlider } from "./components/BeforeAfterSlider";
+import { WorkbenchPanel } from "./components/WorkbenchPanel";
 
 type ViewTab = "overview" | "timeline" | "defects" | "guardrails";
 
@@ -12,6 +13,9 @@ function extractRunIdFromPath(): string | null {
 export function App() {
   const [runsList, setRunsList] = useState<RunSummaryItem[]>([]);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(extractRunIdFromPath());
+  const [workbenchOpen, setWorkbenchOpen] = useState<boolean>(
+    window.location.pathname === "/workbench"
+  );
   const [bundle, setBundle] = useState<RunReportBundle | null>(null);
   const [activeTab, setActiveTab] = useState<ViewTab>("overview");
   const [sevFilter, setSevFilter] = useState<string>("ALL");
@@ -19,16 +23,22 @@ export function App() {
   const [activeStepIdx, setActiveStepIdx] = useState(0);
   const [errorMsg, setErrorMsg] = useState("");
 
-  useEffect(() => {
+  const refreshRunsList = (preferRunId?: string) => {
     fetch("/api/runs")
       .then((r) => r.json())
       .then((data: { runs: RunSummaryItem[] }) => {
         setRunsList(data.runs);
-        if (!selectedRunId && data.runs[0]) {
+        if (preferRunId) {
+          setSelectedRunId(preferRunId);
+        } else if (!selectedRunId && data.runs[0]) {
           setSelectedRunId(data.runs[0].runId);
         }
       })
       .catch(() => setErrorMsg("无法加载任务列表"));
+  };
+
+  useEffect(() => {
+    refreshRunsList();
   }, []);
 
   useEffect(() => {
@@ -47,10 +57,47 @@ export function App() {
       .catch((e: Error) => setErrorMsg(e.message));
   }, [selectedRunId]);
 
+  const openCompletedRun = (runId: string) => {
+    setWorkbenchOpen(false);
+    setActiveTab("overview");
+    window.history.pushState({}, "", `/runs/${encodeURIComponent(runId)}`);
+    refreshRunsList(runId);
+  };
+
+  if (workbenchOpen) {
+    return (
+      <div className="shell">
+        <header className="topbar">
+          <div>
+            <div style={{ fontSize: 12, color: "#475569" }}>Enterprise AI QA · V2.1</div>
+            <h1 style={{ margin: "4px 0 0", fontSize: 22 }}>AI QA 本地可视化测试台</h1>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            {runsList.length > 0 && (
+              <button
+                type="button"
+                className="tab-btn active"
+                onClick={() => setWorkbenchOpen(false)}
+              >
+                ← 返回验收报告
+              </button>
+            )}
+          </div>
+        </header>
+        <WorkbenchPanel onRunCompleted={openCompletedRun} />
+      </div>
+    );
+  }
+
   if (errorMsg) {
     return (
       <div className="shell">
-        <h2>AI QA 只读验收报告站</h2>
+        <header className="topbar">
+          <h2 style={{ margin: 0 }}>AI QA 验收报告与测试台</h2>
+          <button type="button" className="tab-btn active" onClick={() => setWorkbenchOpen(true)}>
+            + 新建测试
+          </button>
+        </header>
         <div className="alert-warn">{errorMsg}</div>
       </div>
     );
@@ -59,9 +106,14 @@ export function App() {
   if (!bundle) {
     return (
       <div className="shell">
-        <h2>AI QA 只读验收报告站</h2>
+        <header className="topbar">
+          <h2 style={{ margin: 0 }}>AI QA 验收报告与测试台</h2>
+          <button type="button" className="tab-btn active" onClick={() => setWorkbenchOpen(true)}>
+            + 新建测试
+          </button>
+        </header>
         <p style={{ color: "#475569" }}>
-          {runsList.length === 0 ? "当前产物目录暂无验收报告记录。" : "正在加载只读验收报告..."}
+          {runsList.length === 0 ? "当前产物目录暂无验收报告记录，可点击右上角「+ 新建测试」直接发起。" : "正在加载只读验收报告..."}
         </p>
       </div>
     );
@@ -102,6 +154,13 @@ export function App() {
           </h1>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <button
+            type="button"
+            className="tab-btn active"
+            onClick={() => setWorkbenchOpen(true)}
+          >
+            + 新建测试
+          </button>
           <span className={`badge ${verdictClass}`}>{verdictText}</span>
           {runsList.length > 1 && (
             <select

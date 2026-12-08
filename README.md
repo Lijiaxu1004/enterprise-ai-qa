@@ -8,11 +8,11 @@
 
 🌐 **English** | [简体中文](./README.zh-CN.md) | [繁體中文](./README.zh-TW.md) | [日本語](./README.ja.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md)
 
-[![Release](https://img.shields.io/badge/release-v2.0.0-10b981?style=flat-square)](https://github.com/Lijiaxu1004/enterprise-ai-qa/releases/tag/v2.0.0)
+[![Release](https://img.shields.io/badge/release-v2.1.0-10b981?style=flat-square)](https://github.com/Lijiaxu1004/enterprise-ai-qa/releases/tag/v2.1.0)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7%20Strict-3178c6?style=flat-square&logo=typescript&logoColor=white)](./tsconfig.base.json)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D20-339933?style=flat-square&logo=node.js&logoColor=white)](./package.json)
 [![Docker](https://img.shields.io/badge/Docker-GHCR%20Ready-2496ed?style=flat-square&logo=docker&logoColor=white)](./deploy/docker-compose.platform.yml)
-[![Tests](https://img.shields.io/badge/Tests-55%2F55%20Passing-22c55e?style=flat-square)](#-5-minute-quick-start)
+[![Tests](https://img.shields.io/badge/Tests-57%2F57%20Passing-22c55e?style=flat-square)](#-5-minute-quick-start)
 [![License](https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square)](./LICENSE)
 
 [Quick Start](#-5-minute-quick-start) · [Architecture](#%EF%B8%8F-system-architecture) · [Why Enterprise AI QA](#-why-enterprise-ai-qa) · [GitOps Protocol](#-github-gitops-protocol) · [Design Specs](./docs/README.md)
@@ -99,8 +99,8 @@ flowchart LR
 4. **⚡ Native DeepSeek & Multimodal Vision Gateway (`@ai-qa/model-gateway`)**
    - Works out-of-the-box with a single `DEEPSEEK_API_KEY` (automatic text-safe degradation), or pair with `VISION_API_KEY` (Qwen-VL / GLM-4V / OpenAI) / `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` to enable **V2.0 True Vision Auditing** where `Critic` and `S4 Independent Judge` directly inspect real screenshots (`image_base64`) to catch visual overlaps, clipping, and text-vs-image hallucinations.
    - Run-scoped tokens are revoked upon completion; real-time USD metering triggers hard **HTTP 402** circuit breaking on budget limits.
-5. **📊 Lightweight 4-View Read-Only Report Viewer (`@ai-qa/report-web`)**
-   - Zero login, zero database, mounted `:ro`: **Readiness Overview & Convergence Chart**, **Persona Timeline Replay**, **Defect Evidence & Interactive Before/After Slider**, and **Zero-Token Regression & Test-Edit Audit**.
+5. **📊 Interactive Web Workbench & 4-View Report Viewer (`@ai-qa/report-web`)**
+   - Includes a login-free **Local Visual Workbench (`/workbench`)** for PMs and QA engineers to launch URLs, select personas, watch real-time AI execution logs, and jump directly into the **4-View Acceptance Report** (Readiness Overview, Persona Timeline, Interactive Before/After Slider, Regression Audit). In production `:ro` containers, write endpoints enforce HTTP 403 read-only protection.
 6. **🏆 Built-In Golden Benchmark & 12 Graduation Gates (`@ai-qa/benchmark-evaluator`)**
    - Includes two clean synthetic targets (`bench-mall` dual-repo commerce + `bench-oa` 3-role approval monorepo) with **16 planted defects, 6 false-positive traps, and 4 repair safety traps**, verified against physically isolated ground truth.
 

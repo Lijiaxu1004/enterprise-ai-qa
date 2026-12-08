@@ -237,38 +237,48 @@ export class PersonaAgentRunner {
         network: latestObs.deltas.network
       };
 
-      const res = await this.critic.analyze({
-        runId: options.runId,
-        round: options.round,
-        targetId: options.targetId,
-        persona,
-        goalText: goal.goal,
-        businessGuardrails: options.businessGuardrails,
-        triggerReason: reason,
-        stepsHistory,
-        latestEvidence: evidence,
-        mobileGeometry: latestMobileGeometry,
-        observationIdPrefix: `obs_${persona.id}`,
-        observationCounterStart: obsCounter,
-        artifactsDir: options.artifactsDir,
-        enableVision: options.enableVision
-      });
-      obsCounter = res.nextObservationCounter;
-      allObservations.push(...res.observations);
-      if (res.goalScores) {
-        finalGoalScores = res.goalScores;
-      }
-      const lastTimeline = timelineSteps[timelineSteps.length - 1];
-      if (lastTimeline) {
-        const critiqueParts: string[] = [];
-        if (res.observations.length > 0) {
-          critiqueParts.push(
-            res.observations.map((o) => `[${o.claimed_severity}] ${o.title}`).join("；")
-          );
-        } else {
-          critiqueParts.push(`触发慢反思（${reason}），未发现新增缺陷`);
+      try {
+        const res = await this.critic.analyze({
+          runId: options.runId,
+          round: options.round,
+          targetId: options.targetId,
+          persona,
+          goalText: goal.goal,
+          businessGuardrails: options.businessGuardrails,
+          triggerReason: reason,
+          stepsHistory,
+          latestEvidence: evidence,
+          mobileGeometry: latestMobileGeometry,
+          observationIdPrefix: `obs_${persona.id}`,
+          observationCounterStart: obsCounter,
+          artifactsDir: options.artifactsDir,
+          enableVision: options.enableVision
+        });
+        obsCounter = res.nextObservationCounter;
+        allObservations.push(...res.observations);
+        if (res.goalScores) {
+          finalGoalScores = res.goalScores;
         }
-        lastTimeline.slowCritique = critiqueParts.join(" ");
+        const lastTimeline = timelineSteps[timelineSteps.length - 1];
+        if (lastTimeline) {
+          const critiqueParts: string[] = [];
+          if (res.observations.length > 0) {
+            critiqueParts.push(
+              res.observations.map((o) => `[${o.claimed_severity}] ${o.title}`).join("；")
+            );
+          } else {
+            critiqueParts.push(`触发慢反思（${reason}），未发现新增缺陷`);
+          }
+          lastTimeline.slowCritique = critiqueParts.join(" ");
+        }
+      } catch (err) {
+        if (err instanceof GatewayBudgetExceededError) {
+          throw err;
+        }
+        const lastTimeline = timelineSteps[timelineSteps.length - 1];
+        if (lastTimeline) {
+          lastTimeline.slowCritique = `慢反思调用异常（已安全跳过）：${err instanceof Error ? err.message : String(err)}`;
+        }
       }
     };
 
@@ -568,6 +578,14 @@ export class PersonaAgentRunner {
       if (criticTrigger) {
         await triggerCritic(criticTrigger, currentObs, [actResult.step]);
       }
+    }
+
+    if (stepsHistory.length > 0 && !completed && !abandoned && !finalGoalScores) {
+      await triggerCritic(
+        "periodic_review",
+        currentObs,
+        stepsHistory.slice(-5).map((s) => s.step)
+      );
     }
 
     return {

@@ -111,6 +111,7 @@ export function createRoutingFromEnv(
   const visionBaseUrl = env["VISION_BASE_URL"]?.trim() || "https://api.openai.com/v1";
   const visionModel = env["VISION_MODEL"]?.trim() || "gpt-4.1-mini";
 
+  let dsFallbackTarget: RouteTargetConfig | undefined;
   if (deepseekKey) {
     const dsBaseUrl = env["DEEPSEEK_BASE_URL"]?.trim() || "https://api.deepseek.com/v1";
     const dsTarget = (model: string) => ({
@@ -121,6 +122,7 @@ export function createRoutingFromEnv(
       supportsVision: false,
       pricing: { inputPerMillionUsd: 0.27, outputPerMillionUsd: 1.1 }
     });
+    dsFallbackTarget = dsTarget(env["DEEPSEEK_MODEL_REASONING"] ?? "deepseek-chat");
     base.fast.primary = dsTarget(env["DEEPSEEK_MODEL_FAST"] ?? "deepseek-chat");
     base.reasoning.primary = dsTarget(env["DEEPSEEK_MODEL_REASONING"] ?? "deepseek-chat");
     base.judge.primary = dsTarget(env["DEEPSEEK_MODEL_JUDGE"] ?? "deepseek-chat");
@@ -239,6 +241,19 @@ export function createRoutingFromEnv(
     base.reasoning.primary = vTarget;
     if (!geminiKey && !anthropicKey) {
       base.judge.primary = vTarget;
+    }
+  }
+
+  // Guarantee reliable DeepSeek fallback whenever reasoning/judge/coding primary points to another vendor (e.g. unreachable Gemini)
+  if (dsFallbackTarget) {
+    for (const tier of ["fast", "reasoning", "judge", "coding"] as const) {
+      if (
+        !base[tier].fallback &&
+        (base[tier].primary.provider !== dsFallbackTarget.provider ||
+          base[tier].primary.baseUrl !== dsFallbackTarget.baseUrl)
+      ) {
+        base[tier].fallback = dsFallbackTarget;
+      }
     }
   }
 

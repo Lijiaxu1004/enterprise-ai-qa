@@ -305,6 +305,7 @@ export class GeminiProvider implements ModelProviderAdapter {
       {
         method: "POST",
         headers: { "content-type": "application/json" },
+        signal: AbortSignal.timeout(12_000),
         body: JSON.stringify({
           ...(systemText
             ? { system_instruction: { parts: [{ text: systemText }] } }

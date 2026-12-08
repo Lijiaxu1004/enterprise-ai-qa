@@ -6,7 +6,12 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Finding, RunState } from "@ai-qa/contracts";
 import { launchHeadlessBrowser, WebPlaywrightDriver } from "@ai-qa/drivers";
-import { buildModelGatewayServer, createDefaultMockRouting, invokeWithRetry } from "@ai-qa/model-gateway";
+import {
+  buildModelGatewayServer,
+  createDefaultMockRouting,
+  createRoutingFromEnv,
+  invokeWithRetry
+} from "@ai-qa/model-gateway";
 import { buildReportWebServer, type RunReportBundle } from "@ai-qa/report-web";
 
 const tempDirs: string[] = [];
@@ -503,5 +508,15 @@ describe("V2-D Persona Timeline Telemetry & Defect Self-Healing E2E", () => {
     });
     expect(menuRes.outcome.kind).toBe("ok");
     expect(menuRes.observation.visibleText).toContain("SCAN_OPENED");
+
+    // 3. Hybrid DeepSeek + Gemini routing always configures DeepSeek fallback on reasoning/judge
+    const hybrid = createRoutingFromEnv({
+      DEEPSEEK_API_KEY: "sk-ds-test",
+      GEMINI_API_KEY: "gem-test"
+    });
+    expect(hybrid.reasoning.primary.provider).toBe("gemini");
+    expect(hybrid.reasoning.fallback?.model).toBe("deepseek-chat");
+    expect(hybrid.judge.primary.provider).toBe("gemini");
+    expect(hybrid.judge.fallback?.model).toBe("deepseek-chat");
   }, 30_000);
 });

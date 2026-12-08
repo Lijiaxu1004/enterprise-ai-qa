@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Finding, RunState } from "@ai-qa/contracts";
 import { launchHeadlessBrowser } from "@ai-qa/drivers";
+import { buildModelGatewayServer, createDefaultMockRouting } from "@ai-qa/model-gateway";
 import { buildReportWebServer, type RunReportBundle } from "@ai-qa/report-web";
 
 const tempDirs: string[] = [];
@@ -206,4 +207,29 @@ describe("V2-D Persona Timeline Telemetry & Defect Self-Healing E2E", () => {
     await page.getByText("L2/L3 缺陷自愈闭环").waitFor({ state: "visible", timeout: 5000 });
     expect(consoleErrors).toEqual([]);
   }, 45_000);
+
+  it("accepts >1.5MB payloads in model-gateway without HTTP 413 FST_ERR_CTP_BODY_TOO_LARGE", async () => {
+    const { app, tokenStore, budgetTracker } = buildModelGatewayServer({
+      adminSecret: "test-admin",
+      routing: createDefaultMockRouting()
+    });
+    cleanups.push(() => app.close());
+    budgetTracker.registerRun("run_large_payload", 1.0);
+    const tok = tokenStore.issue("run_large_payload", "tester").token;
+
+    const largeText = "A".repeat(1_600_000);
+    const res = await app.inject({
+      method: "POST",
+      url: "/v1/complete",
+      headers: {
+        authorization: `Bearer ${tok}`,
+        "content-type": "application/json"
+      },
+      payload: {
+        tier: "fast",
+        messages: [{ role: "user", content: largeText }]
+      }
+    });
+    expect(res.statusCode).toBe(200);
+  });
 });

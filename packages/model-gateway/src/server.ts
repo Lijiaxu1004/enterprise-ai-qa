@@ -252,7 +252,7 @@ export function buildModelGatewayServer(options: ModelGatewayOptions): {
   mockProvider: MockProvider;
   auditRecords: GatewayAuditRecord[];
 } {
-  const app = Fastify({ logger: false });
+  const app = Fastify({ logger: false, bodyLimit: 32 * 1024 * 1024 });
   const tokenStore = new RunTokenStore();
   const budgetTracker = new BudgetTracker(options.onBudgetExceeded);
   const mockProvider = options.mockProvider ?? new MockProvider();

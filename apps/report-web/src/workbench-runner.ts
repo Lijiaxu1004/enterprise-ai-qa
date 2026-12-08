@@ -746,7 +746,7 @@ export class WorkbenchCoordinator {
       });
 
       const avgDim = (key: "functional" | "usability" | "data_integrity" | "compliance") => {
-        if (scoreSamples.length === 0) return denoised.readiness.readinessScore;
+        if (scoreSamples.length === 0) return effectiveReadinessScore;
         const avg = scoreSamples.reduce((acc, s) => acc + s.scores[key], 0) / scoreSamples.length;
         return Math.round((avg / 5) * 100);
       };

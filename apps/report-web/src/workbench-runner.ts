@@ -1,13 +1,20 @@
+import { execFile } from "node:child_process";
 import { accessSync, constants, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { z } from "zod";
 import {
+  type AiQaConfig,
   type Finding,
+  type FixResult,
+  parseAiQaYaml,
   type Persona,
   PersonaSchema,
   type PersonaScoreSample,
+  projectFindingsToFixTicket,
   type RawObservation,
+  type RepairScope,
   RunStateSchema
 } from "@ai-qa/contracts";
 import {
@@ -21,6 +28,14 @@ import {
   resolveLocalBrowserExecutable,
   WebPlaywrightDriver
 } from "@ai-qa/drivers";
+import {
+  type CodingAgentAdapter,
+  type CodingAgentPatchPlan,
+  type CodingAgentRequest,
+  FixerRunner,
+  GatewayCodingAgentAdapter,
+  LocalScopedToolboxRunner
+} from "@ai-qa/fixer-agent";
 import {
   buildModelGatewayServer,
   createDefaultMockRouting,
@@ -53,6 +68,38 @@ export const WorkbenchRunRequestSchema = z.object({
   mock: z.boolean().default(false)
 });
 export type WorkbenchRunRequest = z.infer<typeof WorkbenchRunRequestSchema>;
+
+export const WorkbenchFixRequestSchema = z.object({
+  repoDir: z.string().trim().min(1),
+  mode: z.enum(["L2", "L3"]).default("L2"),
+  branchName: z.string().trim().optional(),
+  includeP2: z.boolean().default(false),
+  allowDirty: z.boolean().default(false),
+  useMock: z.boolean().default(false)
+});
+export type WorkbenchFixRequest = z.infer<typeof WorkbenchFixRequestSchema>;
+
+const execFileAsync = promisify(execFile);
+
+class WorkbenchOfflineMockCodingAgent implements CodingAgentAdapter {
+  public readonly name = "workbench-offline-mock-coding-agent";
+
+  async propose(request: CodingAgentRequest): Promise<CodingAgentPatchPlan> {
+    if (request.mode === "L2") {
+      return {
+        action: "root_cause_only",
+        root_cause: `[mock-L2] 路由 "${request.ticket.location_hint.route}" 疑似缺陷根因：${request.ticket.expected}（实测：${request.ticket.actual}）`,
+        edits: []
+      };
+    }
+    return {
+      action: "cannot_fix",
+      root_cause:
+        "[mock-L3] Mock 模式无法针对具体业务仓库生成真实代码补丁；请配置 DEEPSEEK_API_KEY 关闭 Mock 后再执行 L3 自动修复。",
+      edits: []
+    };
+  }
+}
 
 export interface WorkbenchJobRecord {
   jobId: string;
@@ -225,6 +272,205 @@ export class WorkbenchCoordinator {
 
   getJob(jobId: string): WorkbenchJobRecord | undefined {
     return this.jobs.get(jobId);
+  }
+
+  startFixJob(runId: string, rawInput: unknown): WorkbenchJobRecord {
+    const writeState = this.isArtifactsWritable();
+    if (!writeState.writable) {
+      throw new WorkbenchReadOnlyError(writeState.reason);
+    }
+    if (!/^[a-zA-Z0-9._-]+$/.test(runId)) {
+      throw new Error(`Invalid runId: ${runId}`);
+    }
+    const runDir = resolve(this.artifactsRoot, "runs", runId);
+    if (!existsSync(join(runDir, "run_state.json")) || !existsSync(join(runDir, "findings.json"))) {
+      throw new Error(`Run report not found: ${runId}`);
+    }
+
+    const req = WorkbenchFixRequestSchema.parse(rawInput);
+    const jobId = `job_fix_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    const job: WorkbenchJobRecord = {
+      jobId,
+      runId,
+      status: "queued",
+      targetUrl: req.repoDir,
+      targetMode: "web",
+      personas: [req.mode],
+      startedAt: new Date().toISOString(),
+      finishedAt: null,
+      logs: [
+        `已接收自愈任务 ${jobId}（模式：${req.mode}，目标仓库：${req.repoDir}）`
+      ],
+      readinessScore: null,
+      verdict: null,
+      findingsCount: null,
+      spentUsd: 0,
+      error: null
+    };
+    this.jobs.set(jobId, job);
+
+    void this.executeFixJob(job, runDir, req);
+    return job;
+  }
+
+  private async executeFixJob(
+    job: WorkbenchJobRecord,
+    runDir: string,
+    req: WorkbenchFixRequest
+  ): Promise<void> {
+    job.status = "running";
+    job.startedAt = new Date().toISOString();
+
+    const repoDir = resolve(req.repoDir);
+    if (!existsSync(repoDir)) {
+      job.status = "failed";
+      job.finishedAt = new Date().toISOString();
+      job.error = `仓库路径不存在：${repoDir}`;
+      this.appendLog(job, `自愈失败：${job.error}`);
+      return;
+    }
+
+    let gwApp: Awaited<ReturnType<typeof buildModelGatewayServer>>["app"] | undefined;
+    let tokenStore: Awaited<ReturnType<typeof buildModelGatewayServer>>["tokenStore"] | undefined;
+
+    try {
+      const inside = (
+        await execFileAsync("git", ["rev-parse", "--is-inside-work-tree"], { cwd: repoDir })
+      ).stdout.trim();
+      if (inside !== "true") {
+        throw new Error(`目标目录不是 Git 仓库：${repoDir}`);
+      }
+
+      const currentBranch = (
+        await execFileAsync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: repoDir })
+      ).stdout.trim();
+      const statusOut = (
+        await execFileAsync("git", ["status", "--porcelain=v1"], { cwd: repoDir })
+      ).stdout;
+      const dirtyLines = statusOut
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      if (req.mode === "L3" && dirtyLines.length > 0 && !req.allowDirty) {
+        throw new Error(
+          `目标仓库存在 ${dirtyLines.length} 处未提交改动，L3 模式拒绝执行。请先提交/暂存，或改用 L2 只读诊断。`
+        );
+      }
+
+      const findings = JSON.parse(
+        readFileSync(join(runDir, "findings.json"), "utf8")
+      ) as Finding[];
+      const fixResultsPath = join(runDir, "fix_results.json");
+      const previousFixResults: FixResult[] = existsSync(fixResultsPath)
+        ? (JSON.parse(readFileSync(fixResultsPath, "utf8")) as FixResult[])
+        : [];
+      const nextRound = previousFixResults.length + 1;
+
+      let parsedConfig: AiQaConfig | undefined;
+      const aiQaYamlPath = join(repoDir, "ai-qa.yaml");
+      if (existsSync(aiQaYamlPath)) {
+        parsedConfig = parseAiQaYaml(readFileSync(aiQaYamlPath, "utf8"));
+      }
+
+      const repairScope: RepairScope = {
+        writable_repo: parsedConfig?.project.name ?? basename(repoDir),
+        allowed_paths: parsedConfig?.repair?.allowed_paths ?? [
+          "src/**",
+          "app/**",
+          "web/**",
+          "pages/**",
+          "components/**",
+          "lib/**"
+        ],
+        forbidden_paths: parsedConfig?.repair?.forbidden_paths ?? [],
+        readonly_repos: (parsedConfig?.repair?.related_readonly_repos ?? []).map((r) => r.repo)
+      };
+      const verifyCommands = parsedConfig?.repair?.verify_commands ?? [];
+
+      const payload = projectFindingsToFixTicket({
+        runId: job.runId,
+        round: nextRound,
+        repairScope,
+        findings,
+        includeP2: req.includeP2
+      });
+      writeFileSync(
+        join(runDir, "qa_feedback.json"),
+        JSON.stringify(payload, null, 2) + "\n",
+        "utf8"
+      );
+
+      const targetBranch =
+        req.mode === "L2" ? currentBranch : req.branchName || `ai-qa/fix-${job.runId}`;
+      this.appendLog(
+        job,
+        `已投影待修复缺陷 ${payload.tickets.length} 条，目标分支：${targetBranch}`
+      );
+
+      if (payload.tickets.length === 0) {
+        job.status = "completed";
+        job.finishedAt = new Date().toISOString();
+        this.appendLog(job, "当前没有待修复的 P0/P1" + (req.includeP2 ? "/P2" : "") + " 缺陷。");
+        return;
+      }
+
+      const routing = req.useMock ? createDefaultMockRouting() : createRoutingFromEnv();
+      const usingMock = routing.coding.primary.provider === "mock";
+      const gw = buildModelGatewayServer({
+        adminSecret: "workbench-fix-secret",
+        routing
+      });
+      gwApp = gw.app;
+      tokenStore = gw.tokenStore;
+      gw.budgetTracker.registerRun(`${job.runId}:fix:${nextRound}`, 2.0);
+      const fixerToken = tokenStore.issue(`${job.runId}:fix:${nextRound}`, "fixer").token;
+      const fixerGw = new InProcessModelGatewayClient(gwApp, fixerToken);
+
+      const codingAgent: CodingAgentAdapter = usingMock
+        ? new WorkbenchOfflineMockCodingAgent()
+        : new GatewayCodingAgentAdapter(fixerGw);
+      const toolbox = new LocalScopedToolboxRunner(repoDir, verifyCommands);
+      const runner = new FixerRunner();
+
+      this.appendLog(
+        job,
+        `启动 ${req.mode} 自愈引擎 (${routing.coding.primary.provider}/${routing.coding.primary.model})...`
+      );
+      const fixResult = await runner.runRound({
+        mode: req.mode,
+        payload,
+        writableRepoDir: repoDir,
+        branchName: targetBranch,
+        codingAgent,
+        toolbox,
+        maxTicketsPerRound: 3,
+        maxAttemptsPerTicket: 3
+      });
+
+      writeFileSync(
+        fixResultsPath,
+        JSON.stringify([...previousFixResults, fixResult], null, 2) + "\n",
+        "utf8"
+      );
+
+      for (const item of fixResult.per_ticket) {
+        this.appendLog(job, `[${item.ticket_id}] ${item.action} | ${item.root_cause}`);
+      }
+      if (fixResult.commits.length > 0) {
+        this.appendLog(job, `生成本地提交：${fixResult.commits.join(", ")}`);
+      }
+      job.status = "completed";
+      job.finishedAt = new Date().toISOString();
+      this.appendLog(job, `自愈任务完成！已写回 fix_results.json。`);
+    } catch (err) {
+      job.status = "failed";
+      job.finishedAt = new Date().toISOString();
+      job.error = err instanceof Error ? err.message : String(err);
+      this.appendLog(job, `自愈失败：${job.error}`);
+    } finally {
+      tokenStore?.revokeRun(`${job.runId}:fix:1`);
+      if (gwApp) await gwApp.close().catch(() => {});
+    }
   }
 
   startRun(rawInput: unknown): WorkbenchJobRecord {
@@ -408,15 +654,8 @@ export class WorkbenchCoordinator {
             timelines.push({
               personaId: persona.id,
               displayName: persona.display_name,
-              steps: res.stepsExecuted.map((s) => ({
-                stepIndex: s.index,
-                timestampMs: s.timestamp_ms,
-                route: parsedUrl.pathname || "/",
-                action: s.action,
-                target: s.target,
-                fastThought: "",
-                screenshot: s.screenshot_after
-              }))
+              ...(res.abortedReason ? { abortedReason: res.abortedReason } : {}),
+              steps: res.timelineSteps
             });
           } catch (err) {
             if (err instanceof GatewayBudgetExceededError) {
@@ -424,10 +663,14 @@ export class WorkbenchCoordinator {
               this.appendLog(job, `触发 HTTP 402 预算硬熔断 ($${err.spentUsd.toFixed(4)})`);
               break;
             }
-            this.appendLog(
-              job,
-              `人格 ${persona.id} 执行异常：${err instanceof Error ? err.message : String(err)}`
-            );
+            const errMsg = err instanceof Error ? err.message : String(err);
+            timelines.push({
+              personaId: persona.id,
+              displayName: persona.display_name,
+              abortedReason: `execution_error:${errMsg}`,
+              steps: []
+            });
+            this.appendLog(job, `人格 ${persona.id} 执行异常：${errMsg}`);
           }
         }
         if (budgetTripped) break;
@@ -460,6 +703,21 @@ export class WorkbenchCoordinator {
       const budgetState = budgetTracker.getState(job.runId);
       const spentUsd = Number((budgetState?.spentUsd ?? 0).toFixed(4));
 
+      const totalStepsExecuted = timelines.reduce(
+        (acc, t) => acc + (Array.isArray(t.steps) ? t.steps.length : 0),
+        0
+      );
+      const effectiveReadinessScore =
+        totalStepsExecuted === 0 ? 0 : denoised.readiness.readinessScore;
+      const effectiveReadinessVerdict =
+        totalStepsExecuted === 0 ? "blocked" : denoised.readiness.verdict;
+      if (totalStepsExecuted === 0) {
+        this.appendLog(
+          job,
+          "警告：所有测试人格均未能执行有效交互步骤（0 步），就绪度已标记为 blocked (0/100)。"
+        );
+      }
+
       const runState = RunStateSchema.parse({
         schema_version: "1.0",
         run_id: job.runId,
@@ -476,8 +734,8 @@ export class WorkbenchCoordinator {
         personas: personas.map((p) => p.id),
         targets: [targetId],
         prompt_versions: promptLibrary.getVersionFingerprints(),
-        readiness_score: denoised.readiness.readinessScore,
-        readiness_verdict: denoised.readiness.verdict,
+        readiness_score: effectiveReadinessScore,
+        readiness_verdict: effectiveReadinessVerdict,
         budget: { limit_usd: req.budgetUsd, spent_usd: spentUsd },
         circuit_breaker: {
           tripped: budgetTripped,
@@ -509,8 +767,8 @@ export class WorkbenchCoordinator {
         compliance: avgDim("compliance")
       });
 
-      job.readinessScore = denoised.readiness.readinessScore;
-      job.verdict = denoised.readiness.verdict;
+      job.readinessScore = effectiveReadinessScore;
+      job.verdict = effectiveReadinessVerdict;
       job.findingsCount = denoised.findings.length;
       job.spentUsd = spentUsd;
       job.finishedAt = new Date().toISOString();

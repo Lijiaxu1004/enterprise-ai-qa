@@ -22,6 +22,7 @@
     "@ai-qa/contracts": "*",
     "@ai-qa/denoise-pipeline": "*",
     "@ai-qa/drivers": "*",
+    "@ai-qa/fixer-agent": "*",
     "@ai-qa/model-gateway": "*",
     "@ai-qa/persona-engine": "*",
     "@fastify/cors": "^10.0.2",

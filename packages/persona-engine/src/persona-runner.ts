@@ -63,6 +63,22 @@ export interface PersonaGoalRunOptions {
   onStep?: ((event: PersonaStepProgressEvent) => void) | undefined;
 }
 
+export interface PersonaTimelineStep {
+  stepIndex: number;
+  timestampMs: number;
+  route: string;
+  action: string;
+  target: string;
+  value?: string | null | undefined;
+  fastThought: string;
+  expected: string;
+  outcome: string;
+  screenshot?: string | undefined;
+  consoleErrors?: string[] | undefined;
+  networkAlerts?: string[] | undefined;
+  slowCritique?: string | undefined;
+}
+
 export interface PersonaGoalRunResult {
   personaId: string;
   goalId: string;
@@ -72,9 +88,11 @@ export interface PersonaGoalRunResult {
   driverErrorCount: number;
   finalFrustration: number;
   stepsExecuted: Step[];
+  timelineSteps: PersonaTimelineStep[];
   observations: RawObservation[];
   goalScores?: CriticScores | undefined;
   latestMobileGeometry?: MobileGeometryReport | undefined;
+  abortedReason?: string | undefined;
 }
 
 /**
@@ -171,12 +189,23 @@ export class PersonaAgentRunner {
     let latestMobileGeometry: MobileGeometryReport | undefined;
 
     const stepsHistory: Array<{ step: Step; expect: string; outcomeDetail?: string | undefined }> = [];
+    const timelineSteps: PersonaTimelineStep[] = [];
     const earlierSummaryLines: string[] = [];
     const allObservations: RawObservation[] = [];
     let finalGoalScores: CriticScores | undefined;
+    let abortedReason: string | undefined;
+
+    const toRoutePath = (rawUrl: string | undefined): string => {
+      if (!rawUrl) return "/";
+      try {
+        return new URL(rawUrl).pathname || "/";
+      } catch {
+        return rawUrl;
+      }
+    };
 
     let currentObs = await driver.observe(sessionHandle, {
-      includeScreenshot: options.enableVision === true && Boolean(options.artifactsDir)
+      includeScreenshot: Boolean(options.artifactsDir)
     });
     if (currentObs.url) {
       ledger.recordRouteVisit(currentObs.url, persona.id);
@@ -219,6 +248,18 @@ export class PersonaAgentRunner {
       allObservations.push(...res.observations);
       if (res.goalScores) {
         finalGoalScores = res.goalScores;
+      }
+      const lastTimeline = timelineSteps[timelineSteps.length - 1];
+      if (lastTimeline) {
+        const critiqueParts: string[] = [];
+        if (res.observations.length > 0) {
+          critiqueParts.push(
+            res.observations.map((o) => `[${o.claimed_severity}] ${o.title}`).join("；")
+          );
+        } else {
+          critiqueParts.push(`触发慢反思（${reason}），未发现新增缺陷`);
+        }
+        lastTimeline.slowCritique = critiqueParts.join(" ");
       }
     };
 
@@ -283,14 +324,20 @@ export class PersonaAgentRunner {
         rawParsedFast = JSON.parse(cleaned);
       } catch {
         driverErrorCount += 1;
-        if (driverErrorCount >= 3) break;
+        if (driverErrorCount >= 3) {
+          abortedReason = "fast_think_invalid_json_3x";
+          break;
+        }
         continue;
       }
 
       const parsedFast = FastThinkOutputSchema.safeParse(rawParsedFast);
       if (!parsedFast.success) {
         driverErrorCount += 1;
-        if (driverErrorCount >= 3) break;
+        if (driverErrorCount >= 3) {
+          abortedReason = "fast_think_schema_mismatch_3x";
+          break;
+        }
         continue;
       }
 
@@ -299,6 +346,23 @@ export class PersonaAgentRunner {
 
       if (decision.goal_completed) {
         completed = true;
+        if (timelineSteps.length === 0) {
+          timelineSteps.push({
+            stepIndex: 0,
+            timestampMs: 0,
+            route: toRoutePath(currentObs.url),
+            action: "observe",
+            target: currentObs.url || "initial_page",
+            fastThought: decision.thought || "初始页面评估后判定目标已完成",
+            expected: decision.expect,
+            outcome: "goal_completed",
+            ...(currentObs.screenshot ? { screenshot: currentObs.screenshot } : {}),
+            consoleErrors: currentObs.deltas.console.map((c) => `[${c.level}] ${c.text}`),
+            networkAlerts: currentObs.deltas.network.map(
+              (n) => `${n.method} ${n.url} -> ${n.status}`
+            )
+          });
+        }
         ledger.recordGoalCompleted(goal.id);
         await triggerCritic(
           "goal_completed",
@@ -342,14 +406,56 @@ export class PersonaAgentRunner {
       });
 
       if (actResult.outcome.kind === "driver_error") {
+        timelineSteps.push({
+          stepIndex: actResult.step.index,
+          timestampMs: actResult.step.timestamp_ms,
+          route: toRoutePath(currentObs.url),
+          action: actResult.step.action,
+          target: actResult.step.target,
+          value: actResult.step.value ?? null,
+          fastThought: decision.thought || decision.expect,
+          expected: decision.expect,
+          outcome: outcomeDetail,
+          ...(actResult.step.screenshot_after ?? currentObs.screenshot
+            ? { screenshot: actResult.step.screenshot_after ?? currentObs.screenshot }
+            : {}),
+          consoleErrors: currentObs.deltas.console.map((c) => `[${c.level}] ${c.text}`),
+          networkAlerts: currentObs.deltas.network.map(
+            (n) => `${n.method} ${n.url} -> ${n.status}`
+          )
+        });
         driverErrorCount += 1;
-        if (driverErrorCount >= 3) break;
+        if (driverErrorCount >= 3) {
+          abortedReason = `driver_error_3x:${outcomeDetail}`;
+          break;
+        }
         continue;
       }
 
       currentObs = wantScreenshotNext
         ? await driver.observe(sessionHandle, { includeScreenshot: true })
         : actResult.observation;
+
+      const stepScreenshot =
+        actResult.step.screenshot_after ??
+        currentObs.screenshot ??
+        actResult.step.screenshot_before;
+      timelineSteps.push({
+        stepIndex: actResult.step.index,
+        timestampMs: actResult.step.timestamp_ms,
+        route: toRoutePath(currentObs.url),
+        action: actResult.step.action,
+        target: actResult.step.target,
+        value: actResult.step.value ?? null,
+        fastThought: decision.thought || decision.expect,
+        expected: decision.expect,
+        outcome: outcomeDetail,
+        ...(stepScreenshot ? { screenshot: stepScreenshot } : {}),
+        consoleErrors: currentObs.deltas.console.map((c) => `[${c.level}] ${c.text}`),
+        networkAlerts: currentObs.deltas.network.map(
+          (n) => `${n.method} ${n.url} -> ${n.status}`
+        )
+      });
 
       if (currentObs.url) {
         ledger.recordRouteVisit(currentObs.url, persona.id);
@@ -445,9 +551,11 @@ export class PersonaAgentRunner {
       driverErrorCount,
       finalFrustration: frustration,
       stepsExecuted: stepsHistory.map((s) => s.step),
+      timelineSteps,
       observations: allObservations,
       ...(finalGoalScores ? { goalScores: finalGoalScores } : {}),
-      ...(latestMobileGeometry ? { latestMobileGeometry } : {})
+      ...(latestMobileGeometry ? { latestMobileGeometry } : {}),
+      ...(abortedReason ? { abortedReason } : {})
     };
   }
 }

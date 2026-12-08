@@ -8,7 +8,10 @@ export interface TimelineStepEntry {
   route: string;
   action: string;
   target: string;
+  value?: string | null | undefined;
   fastThought: string;
+  expected?: string | undefined;
+  outcome?: string | undefined;
   slowCritique?: string | undefined;
   screenshot?: string | undefined;
   clickPoint?: { xPct: number; yPct: number } | undefined;
@@ -20,6 +23,7 @@ export interface PersonaTimelineBundle {
   personaId: string;
   displayName: string;
   videoFile?: string | undefined;
+  abortedReason?: string | undefined;
   steps: TimelineStepEntry[];
 }
 

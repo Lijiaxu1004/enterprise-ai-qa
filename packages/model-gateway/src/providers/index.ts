@@ -388,11 +388,50 @@ export class MockProvider implements ModelProviderAdapter {
     const combinedPrompt = request.messages
       .map((m) => flattenContentToText(m.content))
       .join("\n");
-    const text =
-      behavior?.fixedOutputText ??
-      (request.response_format === "json"
-        ? JSON.stringify({ ok: true, model: target.model, echoLength: combinedPrompt.length })
-        : `[mock:${target.model}] processed ${combinedPrompt.length} chars`);
+    let text = behavior?.fixedOutputText;
+    if (text === undefined) {
+      if (request.response_format === "json") {
+        if (combinedPrompt.includes("want_screenshot") && combinedPrompt.includes("goal_completed")) {
+          const isFirstStep = combinedPrompt.includes('"step_number":1');
+          text = JSON.stringify(
+            isFirstStep
+              ? {
+                  thought: "[mock] 首次进入目标页面，等待首屏稳定并采集可视化快照。",
+                  expect: "页面主视图正常渲染，无脚本报错或白屏",
+                  goal_completed: false,
+                  want_screenshot: true,
+                  frustration_delta: 0,
+                  action: { action: "wait", target: "body", value: "200" }
+                }
+              : {
+                  thought: "[mock] 页面首屏与关键容器均已正常响应，结束本轮探索。",
+                  expect: "核心可用性检查完成",
+                  goal_completed: true,
+                  want_screenshot: true,
+                  frustration_delta: 0,
+                  action: { action: "assert", target: "body" }
+                }
+          );
+        } else if (
+          combinedPrompt.includes("trigger_reason") &&
+          combinedPrompt.includes("steps_history")
+        ) {
+          text = JSON.stringify({
+            observations: [],
+            goal_scores: { functional: 88, usability: 85, data_integrity: 90, compliance: 92 },
+            summary: "[mock] 慢反思审校通过，未发现明显阻断问题。"
+          });
+        } else {
+          text = JSON.stringify({
+            ok: true,
+            model: target.model,
+            echoLength: combinedPrompt.length
+          });
+        }
+      } else {
+        text = `[mock:${target.model}] processed ${combinedPrompt.length} chars`;
+      }
+    }
 
     const usage: TokenUsage = behavior?.fixedUsage ?? {
       inputTokens: estimateTokens(combinedPrompt),

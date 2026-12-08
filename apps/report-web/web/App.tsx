@@ -1,6 +1,8 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
+import type { FixResult } from "@ai-qa/contracts";
 import type { RunReportBundle, RunSummaryItem } from "../src/bundle-loader";
 import { BeforeAfterSlider } from "./components/BeforeAfterSlider";
+import { DefectFixPanel } from "./components/DefectFixPanel";
 import { WorkbenchPanel } from "./components/WorkbenchPanel";
 
 type ViewTab = "overview" | "timeline" | "defects" | "guardrails";
@@ -41,9 +43,8 @@ export function App() {
     refreshRunsList();
   }, []);
 
-  useEffect(() => {
-    if (!selectedRunId) return;
-    fetch(`/api/runs/${encodeURIComponent(selectedRunId)}`)
+  const loadBundle = useCallback((runId: string) => {
+    fetch(`/api/runs/${encodeURIComponent(runId)}`)
       .then(async (r) => {
         if (!r.ok) throw new Error("Run report not found");
         return (await r.json()) as RunReportBundle;
@@ -55,7 +56,12 @@ export function App() {
         setErrorMsg("");
       })
       .catch((e: Error) => setErrorMsg(e.message));
-  }, [selectedRunId]);
+  }, []);
+
+  useEffect(() => {
+    if (!selectedRunId) return;
+    loadBundle(selectedRunId);
+  }, [selectedRunId, loadBundle]);
 
   const openCompletedRun = (runId: string) => {
     setWorkbenchOpen(false);
@@ -322,10 +328,44 @@ export function App() {
 
           {!activeTimeline ? (
             <p style={{ color: "#475569" }}>本次运行未记录人格探索时间轴。</p>
+          ) : activeTimeline.steps.length === 0 ? (
+            <div className="alert-warn" style={{ marginTop: 8 }}>
+              <strong>该人格本次未产生有效操作步骤（0 步）</strong>
+              <div style={{ marginTop: 6, fontSize: 13 }}>
+                {activeTimeline.abortedReason
+                  ? `中断原因：${activeTimeline.abortedReason}`
+                  : "可能原因：目标站点无法访问/超时、大模型返回格式异常、或在首页观察后即提前结束。"}
+              </div>
+            </div>
           ) : (
             <div className="grid-2">
               <div>
-                <h4 style={{ marginTop: 0 }}>操作画面与点击红点回放</h4>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+                  <h4 style={{ margin: 0 }}>操作画面与点击红点回放</h4>
+                  <div style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12 }}>
+                    <button
+                      type="button"
+                      className="tab-btn"
+                      disabled={activeStepIdx <= 0}
+                      onClick={() => setActiveStepIdx((i) => Math.max(0, i - 1))}
+                    >
+                      ← 上一步
+                    </button>
+                    <span>
+                      {activeStepIdx + 1} / {activeTimeline.steps.length}
+                    </span>
+                    <button
+                      type="button"
+                      className="tab-btn"
+                      disabled={activeStepIdx >= activeTimeline.steps.length - 1}
+                      onClick={() =>
+                        setActiveStepIdx((i) => Math.min(activeTimeline.steps.length - 1, i + 1))
+                      }
+                    >
+                      下一步 →
+                    </button>
+                  </div>
+                </div>
                 {activeTimeline.videoFile ? (
                   <video
                     controls
@@ -357,7 +397,7 @@ export function App() {
                     )}
                   </div>
                 ) : (
-                  <p style={{ color: "#475569" }}>当前步骤无画面附件。</p>
+                  <p style={{ color: "#475569" }}>当前步骤无画面附件（可在工作台或 CLI 开启截图/视觉模式）。</p>
                 )}
               </div>
 
@@ -365,22 +405,40 @@ export function App() {
                 <h4 style={{ marginTop: 0 }}>内心独白与同期异常日志</h4>
                 {activeTimeline.steps.map((st, idx) => (
                   <div
-                    key={st.stepIndex}
+                    key={`${st.stepIndex}-${idx}`}
                     className={`timeline-step ${idx === activeStepIdx ? "selected" : ""}`}
                     onClick={() => setActiveStepIdx(idx)}
                   >
-                    <div style={{ fontSize: 12, color: "#475569" }}>
-                      #{st.stepIndex} · {(st.timestampMs / 1000).toFixed(1)}s · <code>{st.route}</code> ·{" "}
-                      <strong>{st.action}</strong>({st.target})
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, flexWrap: "wrap", fontSize: 12, color: "#475569" }}>
+                      <span>
+                        #{st.stepIndex} · {(st.timestampMs / 1000).toFixed(1)}s · <code>{st.route}</code> ·{" "}
+                        <strong>{st.action}</strong>({st.target})
+                      </span>
+                      {st.outcome && (
+                        <span className={`badge ${st.outcome === "ok" || st.outcome === "goal_completed" ? "ready" : "conditional"}`}>
+                          {st.outcome}
+                        </span>
+                      )}
                     </div>
+                    {st.expected && (
+                      <div style={{ marginTop: 4, fontSize: 12, color: "#334155" }}>
+                        <strong>预期：</strong>
+                        {st.expected}
+                      </div>
+                    )}
                     <div style={{ marginTop: 4 }}>
                       <strong>快思考：</strong>
-                      {st.fastThought}
+                      {st.fastThought || "（未记录思考文本）"}
                     </div>
                     {st.slowCritique && (
                       <div style={{ marginTop: 4, color: "#b45309" }}>
                         <strong>慢反思：</strong>
                         {st.slowCritique}
+                      </div>
+                    )}
+                    {st.consoleErrors && st.consoleErrors.length > 0 && (
+                      <div style={{ marginTop: 4, fontSize: 12, color: "#b91c1c" }}>
+                        控制台报错：{st.consoleErrors.join(" | ")}
                       </div>
                     )}
                     {st.networkAlerts && st.networkAlerts.length > 0 && (
@@ -396,9 +454,16 @@ export function App() {
         </div>
       )}
 
-      {/* View 3: Defects Evidence & Before/After Slider */}
+      {/* View 3: Defects Evidence & Before/After Slider & Self-Healing */}
       {activeTab === "defects" && (
         <div>
+          <DefectFixPanel
+            runId={runState.run_id}
+            findingsCount={findings.length}
+            fixResults={fixResults}
+            onFixed={() => loadBundle(runState.run_id)}
+          />
+
           <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
             {["ALL", "P0", "P1", "P2", "P3"].map((sev) => (
               <button
@@ -411,53 +476,116 @@ export function App() {
             ))}
           </div>
 
-          {filteredFindings.map((f) => {
-            const pair = beforeAfterPairs[f.finding_id];
-            return (
-              <div key={f.finding_id} className="card">
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-                  <strong>
-                    [{f.severity}] {f.finding_id} · {f.title}
-                  </strong>
-                  <div style={{ display: "flex", gap: 6 }}>
-                    <span className="badge neutral">{f.status}</span>
-                    <span className="badge neutral">
-                      复现: {f.reproduction.verdict} ({f.reproduction.succeeded}/{f.reproduction.attempts})
-                    </span>
+          {filteredFindings.length === 0 ? (
+            <div className="card">
+              <p style={{ color: "#475569", margin: 0 }}>
+                {findings.length === 0
+                  ? "本次运行未确认任何产品缺陷（0 条）。可切换至「2. 人格视角时间轴回放」查看每一步探索详情。"
+                  : `当前筛选等级（${sevFilter}）下暂无缺陷，请切换「全部等级」查看全部 ${findings.length} 条缺陷。`}
+              </p>
+            </div>
+          ) : (
+            filteredFindings.map((f) => {
+              const pair = beforeAfterPairs[f.finding_id];
+              const ticketFix = [...fixResults]
+                .reverse()
+                .flatMap((fr: FixResult) => fr.per_ticket)
+                .find((t) => t.ticket_id === f.finding_id);
+              return (
+                <div key={f.finding_id} className="card">
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                    <strong>
+                      [{f.severity}] {f.finding_id} · {f.title}
+                    </strong>
+                    <div style={{ display: "flex", gap: 6 }}>
+                      <span className="badge neutral">{f.status}</span>
+                      {f.reproduction && (
+                        <span className="badge neutral">
+                          复现: {f.reproduction.verdict} ({f.reproduction.succeeded}/{f.reproduction.attempts})
+                        </span>
+                      )}
+                      {ticketFix && (
+                        <span
+                          className={`badge ${
+                            ticketFix.action === "fixed"
+                              ? "ready"
+                              : ticketFix.action === "root_cause_only"
+                                ? "conditional"
+                                : "blocked"
+                          }`}
+                        >
+                          自愈: {ticketFix.action}
+                        </span>
+                      )}
+                    </div>
                   </div>
-                </div>
-                <div style={{ fontSize: 13, color: "#475569", marginTop: 6 }}>
-                  路由：<code>{f.location.route}</code> · 指纹：<code>{f.fingerprint}</code> · 命中人格：
-                  {f.cluster.personas.join("、")}
-                </div>
-                <p style={{ margin: "8px 0 4px" }}>
-                  <strong>预期：</strong>
-                  {f.expected}
-                </p>
-                <p style={{ margin: "4px 0 8px" }}>
-                  <strong>实际：</strong>
-                  {f.actual}
-                </p>
+                  <div style={{ fontSize: 13, color: "#475569", marginTop: 6 }}>
+                    路由：<code>{f.location.route}</code> · 指纹：<code>{f.fingerprint}</code> · 命中人格：
+                    {f.cluster.personas.join("、")}
+                  </div>
+                  <p style={{ margin: "8px 0 4px" }}>
+                    <strong>预期：</strong>
+                    {f.expected}
+                  </p>
+                  <p style={{ margin: "4px 0 8px" }}>
+                    <strong>实际：</strong>
+                    {f.actual}
+                  </p>
 
-                {pair && (
-                  <BeforeAfterSlider
-                    label={f.finding_id}
-                    beforeUrl={`/artifacts/${runState.run_id}/${pair.beforeShot}`}
-                    afterUrl={`/artifacts/${runState.run_id}/${pair.afterShot}`}
-                  />
-                )}
+                  {ticketFix && (
+                    <div
+                      style={{
+                        background: "#f8fafc",
+                        border: "1px solid #cbd5e1",
+                        borderRadius: 8,
+                        padding: 10,
+                        marginTop: 8,
+                        fontSize: 13
+                      }}
+                    >
+                      <div>
+                        <strong>根因定位：</strong>
+                        {ticketFix.root_cause}
+                      </div>
+                      {ticketFix.changed_files.length > 0 && (
+                        <div style={{ marginTop: 4 }}>
+                          <strong>改动文件：</strong>
+                          {ticketFix.changed_files.map((cf) => (
+                            <code key={cf} style={{ marginRight: 6 }}>
+                              {cf}
+                            </code>
+                          ))}
+                        </div>
+                      )}
+                      {ticketFix.cross_repo_issue && (
+                        <div style={{ marginTop: 4, color: "#b45309" }}>
+                          <strong>跨仓归因（{ticketFix.cross_repo_issue.repo}）：</strong>
+                          {ticketFix.cross_repo_issue.suggestion}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
-                <details style={{ marginTop: 10 }}>
-                  <summary style={{ cursor: "pointer", fontSize: 13, color: "#0f766e" }}>
-                    查看规范化复现步骤 JSON ({f.canonical_steps.length} 步)
-                  </summary>
-                  <pre style={{ background: "#f1f5f9", padding: 10, borderRadius: 6, overflow: "auto", fontSize: 12 }}>
-                    {JSON.stringify(f.canonical_steps, null, 2)}
-                  </pre>
-                </details>
-              </div>
-            );
-          })}
+                  {pair && (
+                    <BeforeAfterSlider
+                      label={f.finding_id}
+                      beforeUrl={`/artifacts/${runState.run_id}/${pair.beforeShot}`}
+                      afterUrl={`/artifacts/${runState.run_id}/${pair.afterShot}`}
+                    />
+                  )}
+
+                  <details style={{ marginTop: 10 }}>
+                    <summary style={{ cursor: "pointer", fontSize: 13, color: "#0f766e" }}>
+                      查看规范化复现步骤 JSON ({f.canonical_steps.length} 步)
+                    </summary>
+                    <pre style={{ background: "#f1f5f9", padding: 10, borderRadius: 6, overflow: "auto", fontSize: 12 }}>
+                      {JSON.stringify(f.canonical_steps, null, 2)}
+                    </pre>
+                  </details>
+                </div>
+              );
+            })
+          )}
         </div>
       )}
 

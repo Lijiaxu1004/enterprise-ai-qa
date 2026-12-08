@@ -1,0 +1,209 @@
+import { execFileSync } from "node:child_process";
+import { createServer } from "node:http";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import type { Finding, RunState } from "@ai-qa/contracts";
+import { launchHeadlessBrowser } from "@ai-qa/drivers";
+import { buildReportWebServer, type RunReportBundle } from "@ai-qa/report-web";
+
+const tempDirs: string[] = [];
+const cleanups: Array<() => Promise<void>> = [];
+
+function createTempDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterEach(async () => {
+  while (cleanups.length > 0) {
+    await cleanups.pop()!().catch(() => {});
+  }
+  while (tempDirs.length > 0) {
+    rmSync(tempDirs.pop()!, { recursive: true, force: true });
+  }
+});
+
+function seedGitRepo(repoDir: string): void {
+  execFileSync("git", ["init", "-b", "main"], { cwd: repoDir, stdio: "pipe" });
+  execFileSync("git", ["config", "user.email", "qa-bot@example.com"], {
+    cwd: repoDir,
+    stdio: "pipe"
+  });
+  execFileSync("git", ["config", "user.name", "AI QA Bot"], {
+    cwd: repoDir,
+    stdio: "pipe"
+  });
+  mkdirSync(join(repoDir, "src"), { recursive: true });
+  writeFileSync(join(repoDir, "src", "app.ts"), "export const ok = true;\n", "utf8");
+  execFileSync("git", ["add", "-A"], { cwd: repoDir, stdio: "pipe" });
+  execFileSync("git", ["commit", "-m", "init"], { cwd: repoDir, stdio: "pipe" });
+}
+
+function seedDefectRun(artifactsRoot: string, runId: string): void {
+  const runDir = join(artifactsRoot, "runs", runId);
+  mkdirSync(runDir, { recursive: true });
+
+  const runState: RunState = {
+    schema_version: "1.0",
+    run_id: runId,
+    mode: "L1",
+    state: "Completed",
+    trigger: {
+      repo: "http://127.0.0.1:3000",
+      pr_number: null,
+      head_sha: "web-workbench",
+      actor: "qa",
+      source: "manual"
+    },
+    current_round: 1,
+    rounds: [],
+    targets: ["pc-web"],
+    personas: ["picky-pm"],
+    budget: { limit_usd: 2, spent_usd: 0.01 },
+    readiness_score: 70,
+    readiness_verdict: "conditional",
+    started_at: new Date().toISOString(),
+    finished_at: new Date().toISOString()
+  };
+
+  const finding: Finding = {
+    schema_version: "1.0",
+    finding_id: "BUG-001",
+    fingerprint: "fp_abcdef123456",
+    status: "confirmed",
+    severity: "P1",
+    category: "wrong_result",
+    title: "Checkout discount calculation shows negative total",
+    location: { target_id: "pc-web", route: "/checkout" },
+    expected: "Total >= 0",
+    actual: "Total rendered as -10",
+    canonical_steps: [
+      { index: 0, action: "navigate", target: "http://127.0.0.1:3000/checkout", value: null }
+    ],
+    evidence: { screenshots: [], console_errors: [], network: [] },
+    reproduction: { attempts: 2, succeeded: 2, verdict: "reproduced" },
+    cluster: { size: 1, personas: ["picky-pm"], first_seen_round: 1, last_seen_round: 1 },
+    flaky: false
+  };
+
+  writeFileSync(join(runDir, "run_state.json"), JSON.stringify(runState, null, 2), "utf8");
+  writeFileSync(join(runDir, "findings.json"), JSON.stringify([finding], null, 2), "utf8");
+  writeFileSync(join(runDir, "fix_results.json"), "[]\n", "utf8");
+  writeFileSync(
+    join(runDir, "timeline.json"),
+    JSON.stringify([{ personaId: "picky-pm", displayName: "挑剔的商业产品经理", steps: [] }], null, 2),
+    "utf8"
+  );
+}
+
+describe("V2-D Persona Timeline Telemetry & Defect Self-Healing E2E", () => {
+  it("records real timeline steps, fastThought & screenshots in mock workbench runs", async () => {
+    const artifactsRoot = createTempDir("v2d-tl-art-");
+    const targetServer = createServer((_req, res) => {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end("<html><body><h1>Demo Store</h1><button>Checkout</button></body></html>");
+    });
+    await new Promise<void>((r) => targetServer.listen(0, "127.0.0.1", () => r()));
+    cleanups.push(() => new Promise((r) => targetServer.close(() => r())));
+    const addr = targetServer.address() as { port: number };
+
+    const app = await buildReportWebServer({ artifactsRoot, readOnly: false });
+    await app.listen({ host: "127.0.0.1", port: 0 });
+    cleanups.push(() => app.close());
+    const reportAddr = app.server.address() as { port: number };
+    const baseUrl = `http://127.0.0.1:${reportAddr.port}`;
+
+    const startRes = await fetch(`${baseUrl}/api/workbench/runs`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        url: `http://127.0.0.1:${addr.port}/`,
+        target: "web",
+        personas: ["picky-pm"],
+        maxSteps: 3,
+        useMock: true
+      })
+    });
+    expect(startRes.status).toBe(202);
+    const job = (await startRes.json()) as { jobId: string; runId: string; status: string };
+
+    let finalJob = job;
+    for (let i = 0; i < 40; i++) {
+      await new Promise((r) => setTimeout(r, 400));
+      const poll = await fetch(`${baseUrl}/api/workbench/jobs/${job.jobId}`);
+      finalJob = (await poll.json()) as typeof job;
+      if (finalJob.status === "completed" || finalJob.status === "failed") break;
+    }
+    expect(finalJob.status).toBe("completed");
+
+    const bundleRes = await fetch(`${baseUrl}/api/runs/${job.runId}`);
+    const bundle = (await bundleRes.json()) as RunReportBundle;
+    expect(bundle.timelines).toHaveLength(1);
+    expect(bundle.timelines[0]!.steps.length).toBeGreaterThanOrEqual(1);
+    expect(bundle.timelines[0]!.steps[0]!.fastThought.length).toBeGreaterThan(0);
+    expect(bundle.timelines[0]!.steps[0]!.expected).toBeTruthy();
+  }, 45_000);
+
+  it("enforces 403 on fix endpoint in readOnly mode and executes L2 fix + renders in Chrome when writable", async () => {
+    const artifactsRoot = createTempDir("v2d-fix-art-");
+    const repoDir = createTempDir("v2d-fix-repo-");
+    const runId = "run_v2d_fix_test";
+    seedGitRepo(repoDir);
+    seedDefectRun(artifactsRoot, runId);
+
+    const roApp = await buildReportWebServer({ artifactsRoot, readOnly: true });
+    const roRes = await roApp.inject({
+      method: "POST",
+      url: `/api/workbench/runs/${runId}/fix`,
+      payload: { repoDir, mode: "L2", useMock: true }
+    });
+    expect(roRes.statusCode).toBe(403);
+    await roApp.close();
+
+    const app = await buildReportWebServer({ artifactsRoot, readOnly: false });
+    await app.listen({ host: "127.0.0.1", port: 0 });
+    cleanups.push(() => app.close());
+    const addr = app.server.address() as { port: number };
+    const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+    const fixStart = await fetch(`${baseUrl}/api/workbench/runs/${runId}/fix`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ repoDir, mode: "L2", useMock: true })
+    });
+    expect(fixStart.status).toBe(202);
+    const fixJob = (await fixStart.json()) as { jobId: string; status: string };
+
+    let doneJob = fixJob;
+    for (let i = 0; i < 30; i++) {
+      await new Promise((r) => setTimeout(r, 300));
+      const poll = await fetch(`${baseUrl}/api/workbench/jobs/${fixJob.jobId}`);
+      doneJob = (await poll.json()) as typeof fixJob;
+      if (doneJob.status === "completed" || doneJob.status === "failed") break;
+    }
+    expect(doneJob.status).toBe("completed");
+
+    const fixResultsRaw = JSON.parse(
+      readFileSync(join(artifactsRoot, "runs", runId, "fix_results.json"), "utf8")
+    ) as Array<{ per_ticket: Array<{ action: string; root_cause: string }> }>;
+    expect(fixResultsRaw).toHaveLength(1);
+    expect(fixResultsRaw[0]?.per_ticket[0]?.action).toBe("root_cause_only");
+
+    const browser = await launchHeadlessBrowser();
+    cleanups.push(() => browser.close());
+    const page = await browser.newPage();
+    const consoleErrors: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error") consoleErrors.push(msg.text());
+    });
+
+    await page.goto(`${baseUrl}/runs/${runId}`, { waitUntil: "networkidle" });
+    await page.getByRole("tab", { name: /3\. 缺陷证据与修复对比/ }).click();
+    await page.getByText("自愈: root_cause_only").waitFor({ state: "visible", timeout: 5000 });
+    await page.getByText("L2/L3 缺陷自愈闭环").waitFor({ state: "visible", timeout: 5000 });
+    expect(consoleErrors).toEqual([]);
+  }, 45_000);
+});

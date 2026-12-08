@@ -316,16 +316,13 @@ export async function runAutonomousQaCommand(
 
           timelines.push({
             personaId: persona.id,
+            displayName: persona.display_name,
             goal: goal.goal,
             completed: res.completed,
             abandoned: res.abandoned,
             finalFrustration: res.finalFrustration,
-            steps: res.stepsExecuted.map((s) => ({
-              index: s.index,
-              action: s.action,
-              target: s.target,
-              screenshotAfter: s.screenshot_after
-            }))
+            ...(res.abortedReason ? { abortedReason: res.abortedReason } : {}),
+            steps: res.timelineSteps
           });
         } catch (err) {
           if (err instanceof GatewayBudgetExceededError) {

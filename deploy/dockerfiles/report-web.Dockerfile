@@ -10,6 +10,8 @@ RUN npm install --no-audit --no-fund \
   && npm run build -w @ai-qa/drivers \
   && npm run build -w @ai-qa/persona-engine \
   && npm run build -w @ai-qa/denoise-pipeline \
+  && npm run build -w @ai-qa/sandbox-manager \
+  && npm run build -w @ai-qa/fixer-agent \
   && npm run build -w @ai-qa/report-web
 
 FROM node:22-alpine

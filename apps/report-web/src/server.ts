@@ -73,6 +73,23 @@ export async function buildReportWebServer(
     }
   });
 
+  app.post<{ Params: { runId: string } }>(
+    "/api/workbench/runs/:runId/fix",
+    async (req, reply) => {
+      try {
+        const job = workbench.startFixJob(req.params.runId, req.body);
+        return reply.code(202).send(job);
+      } catch (err) {
+        if (err instanceof WorkbenchReadOnlyError) {
+          return reply.code(403).send({ error: err.message });
+        }
+        const msg = err instanceof Error ? err.message : "Invalid workbench fix request";
+        const status = msg.includes("not found") ? 404 : 400;
+        return reply.code(status).send({ error: msg });
+      }
+    }
+  );
+
   app.get("/api/runs", async () => {
     return { runs: listRunSummaries(options.artifactsRoot) };
   });

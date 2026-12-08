@@ -449,7 +449,6 @@ export class MockProvider implements ModelProviderAdapter {
                   frustration_delta: 0,
                   action: {
                     action: "click",
-                    role: nextNode.role ?? "button",
                     target: nextNode.name.trim()
                   }
                 };
@@ -486,8 +485,12 @@ export class MockProvider implements ModelProviderAdapter {
         ) {
           text = JSON.stringify({
             observations: [],
-            goal_scores: { functional: 88, usability: 85, data_integrity: 90, compliance: 92 },
-            summary: "[mock] 慢反思审校通过，未发现明显阻断问题。"
+            goal_scores: {
+              functional: { score: 4, rationale: "[mock] 主路径功能响应正常" },
+              usability: { score: 4, rationale: "[mock] 页面交互入口清晰" },
+              data_integrity: { score: 5, rationale: "[mock] 未发现数据异常" },
+              compliance: { score: 5, rationale: "[mock] 合规检查通过" }
+            }
           });
         } else {
           text = JSON.stringify({

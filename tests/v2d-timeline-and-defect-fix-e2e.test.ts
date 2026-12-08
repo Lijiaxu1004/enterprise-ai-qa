@@ -125,7 +125,7 @@ describe("V2-D Persona Timeline Telemetry & Defect Self-Healing E2E", () => {
         target: "web",
         personas: ["picky-pm"],
         maxSteps: 3,
-        useMock: true
+        mock: true
       })
     });
     expect(startRes.status).toBe(202);

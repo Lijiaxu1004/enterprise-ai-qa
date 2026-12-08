@@ -713,6 +713,9 @@ export class WorkbenchCoordinator {
           await driver
             .act(sessionHandle, { action: "navigate", target: startBaseUrl })
             .catch(() => {});
+          await driver
+            .act(sessionHandle, { action: "reload", target: startBaseUrl })
+            .catch(() => {});
         }
         for (const goal of goals) {
           this.appendLog(job, `人格 [${persona.display_name}] 开始探索：${goal.goal}`);

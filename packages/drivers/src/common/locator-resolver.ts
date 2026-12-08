@@ -68,15 +68,28 @@ function buildCandidateTargets(raw: string): string[] {
   const noParens = trimmed.replace(/[（(][^）)]*[）)]\s*$/g, "").trim();
   if (noParens) candidates.add(noParens);
 
-  // 3. Strip common Chinese location prefixes & UI widget type suffixes
+  // 3. Strip common Chinese location prefixes, "...的/中的/上的" modifiers & UI widget type suffixes
   const prefixRe =
     /^(?:左侧菜单(?:里的?|中的?|上的?)?|顶部导航(?:栏的?)?|右侧(?:菜单)?|弹窗右上角的?|弹窗上的?|弹窗中的?|页面上的?|页面中的?|表单中的?)\s*/i;
   const suffixRe =
-    /(?:按钮|输入框|文本框|下拉框|选择框|菜单项|菜单|链接|图标|选项|卡片|button|btn|input|textbox|field|select|link)$/i;
+    /(?:\s*快捷问题按钮|按钮|输入框|文本框|下拉框|选择框|菜单项|菜单|链接|图标|选项|卡片|button|btn|input|textbox|field|select|link)$/i;
   for (const base of Array.from(candidates)) {
     const noPrefix = base.replace(prefixRe, "").trim();
     if (noPrefix.length >= 1) candidates.add(noPrefix);
-    const stripped = noPrefix.replace(suffixRe, "").trim();
+    // Extract segment after "中的"/"上的"/"里的" (e.g. "纠错对话框中的取消按钮" -> "取消按钮")
+    const afterDe = noPrefix.match(/(?:中的|上的|里的)(.+)$/)?.[1]?.trim();
+    if (afterDe && afterDe.length >= 1) candidates.add(afterDe);
+    // Extract first whitespace-delimited phrase when model appends descriptive words (e.g. "空水瓶怎么扔？ 快捷问题按钮" -> "空水瓶怎么扔？")
+    const firstChunk = noPrefix.split(/\s+/)[0]?.trim();
+    if (firstChunk && firstChunk.length >= 2 && firstChunk !== noPrefix) {
+      candidates.add(firstChunk);
+    }
+    if (/^关闭.{1,12}$/.test(noPrefix)) {
+      candidates.add("关闭");
+    }
+  }
+  for (const base of Array.from(candidates)) {
+    const stripped = base.replace(suffixRe, "").trim();
     if (stripped.length >= 1) candidates.add(stripped);
     const unquoted = stripped.replace(/^["“「『']|["”」』']$/g, "").trim();
     if (unquoted.length >= 1) candidates.add(unquoted);

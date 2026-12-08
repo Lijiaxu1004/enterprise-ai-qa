@@ -628,7 +628,12 @@ export class WebPlaywrightDriver implements Driver {
         } else {
           resolved = match.resolved;
           if (action.action === "click" || action.action === "tap") {
-            await match.locator.click({ timeout: 5000 });
+            const isDisabled = await match.locator.isDisabled().catch(() => false);
+            if (isDisabled) {
+              assertFailedDetail = `Element "${action.target}" is disabled`;
+            } else {
+              await match.locator.click({ timeout: 5000 });
+            }
           } else if (action.action === "type") {
             const val = action.value ?? "";
             if (action.inputMode === "append") {

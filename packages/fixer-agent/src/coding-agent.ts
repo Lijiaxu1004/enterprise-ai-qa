@@ -133,7 +133,12 @@ export class GatewayCodingAgentAdapter implements CodingAgentAdapter {
       ]
     });
 
-    return CodingAgentPatchPlanSchema.parse(JSON.parse(resp.text));
+    const cleaned = resp.text
+      .trim()
+      .replace(/^```(?:json)?\s*/i, "")
+      .replace(/\s*```$/i, "")
+      .trim();
+    return CodingAgentPatchPlanSchema.parse(JSON.parse(cleaned));
   }
 }
 

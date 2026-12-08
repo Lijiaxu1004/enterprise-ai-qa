@@ -1,8 +1,10 @@
 export * from "./args.js";
+export { executeCli } from "./bin.js";
 export * from "./env-loader.js";
 export * from "./bundle-writer.js";
 export * from "./pre-login.js";
 export * from "./commands/doctor.js";
+export * from "./commands/fix.js";
 export * from "./commands/init.js";
 export * from "./commands/report.js";
 export * from "./commands/run.js";

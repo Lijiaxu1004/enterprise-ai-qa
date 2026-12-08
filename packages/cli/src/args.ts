@@ -1,4 +1,4 @@
-export type CliCommandName = "run" | "report" | "init" | "doctor" | "list" | "help";
+export type CliCommandName = "run" | "fix" | "report" | "init" | "doctor" | "list" | "help";
 
 export interface ParsedCliArgs {
   command: CliCommandName;
@@ -6,7 +6,7 @@ export interface ParsedCliArgs {
   flags: Record<string, string | boolean | string[]>;
 }
 
-const MULTI_VALUE_FLAGS = new Set(["focus", "allow-host"]);
+const MULTI_VALUE_FLAGS = new Set(["focus", "allow-host", "allow-path", "forbid-path", "verify"]);
 const BOOLEAN_FLAGS = new Set([
   "help",
   "h",
@@ -19,7 +19,10 @@ const BOOLEAN_FLAGS = new Set([
   "force",
   "ping",
   "vision",
-  "no-vision"
+  "no-vision",
+  "include-p2",
+  "reverify",
+  "allow-dirty"
 ]);
 
 export function parseCliArgs(argv: string[]): ParsedCliArgs {
@@ -77,6 +80,7 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
   const rest = positionals.slice(1);
   if (
     first === "run" ||
+    first === "fix" ||
     first === "report" ||
     first === "init" ||
     first === "doctor" ||
@@ -142,14 +146,15 @@ export function getBoolFlag(
 
 export function renderHelpText(): string {
   return [
-    "Enterprise AI QA CLI (v1.1.0)",
-    "Autonomous Persona Blind Testing · S1–S7 Denoise · Read-Only Report Viewer",
+    "Enterprise AI QA CLI (v2.2.0)",
+    "Autonomous Persona Blind Testing · S1–S7 Denoise · L2/L3 Local Self-Healing · 4-View Report",
     "",
     "Usage:",
     "  ai-qa <command> [options]",
     "",
     "Commands:",
     "  run <url>       Run L1 autonomous QA against any live PC Web or Mobile H5 URL",
+    "  fix <repo-dir>  Run L2 diagnosis or L3 isolated-branch auto-fix from an L1 run bundle",
     "  report [runId]  Open the 4-view read-only report viewer (defaults to latest run)",
     "  list            List saved QA runs in the artifacts directory",
     "  init [dir]      Generate ai-qa.yaml and .ai-qa/guardrails.md in a project",
@@ -172,10 +177,25 @@ export function renderHelpText(): string {
     "  --mock                    Use offline mock LLM routing (CI / smoke tests)",
     "  --json                    Emit machine-readable JSON summary to stdout",
     "",
+    "Fix Options (L2 / L3):",
+    "  --run <runId>             Source L1 run ID (defaults to latest run in --artifacts)",
+    "  --mode <L2|L3>            L2 = read-only root-cause diagnosis; L3 = isolated-branch fix (default: L3)",
+    "  --branch <name>           Target local git branch for L3 fixes (default: ai-qa/fix-<runId>)",
+    "  --max-tickets <n>         Max defects to process per round (default: 3)",
+    "  --max-attempts <n>        Max fix attempts per ticket (default: 3)",
+    "  --include-p2              Include P2 tickets in addition to P0/P1",
+    "  --allow-path <glob>       Extra writable path glob (repeatable; overrides default if no ai-qa.yaml)",
+    "  --forbid-path <glob>      Extra forbidden path glob (repeatable)",
+    "  --verify <cmd>            Whitelisted verify command (repeatable; overrides/supplements ai-qa.yaml)",
+    "  --allow-dirty             Allow L3 execution even if git working tree has uncommitted changes",
+    "  --reverify                Re-run L1 verification against --reverify-url after L3 commits",
+    "  --reverify-url <url>      Target URL for post-fix re-verification (defaults to run_state target URL)",
+    "",
     "Examples:",
     "  ai-qa doctor --ping",
     "  ai-qa run http://localhost:3000 --focus \"checkout flow\" --open",
-    "  ai-qa run https://staging.example.com --target h5 --personas mobile,pm --user admin --pass-env QA_PASS",
+    "  ai-qa fix ./my-app --run run_123 --mode L2",
+    "  ai-qa fix ./my-app --run run_123 --open",
     "  ai-qa report"
   ].join("\n");
 }

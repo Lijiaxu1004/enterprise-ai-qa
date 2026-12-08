@@ -8,11 +8,11 @@
 
 🌐 [English](./README.md) | **简体中文** | [繁體中文](./README.zh-TW.md) | [日本語](./README.ja.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md)
 
-[![Release](https://img.shields.io/badge/release-v2.1.0-10b981?style=flat-square)](https://github.com/Lijiaxu1004/enterprise-ai-qa/releases/tag/v2.1.0)
+[![Release](https://img.shields.io/badge/release-v2.2.0-10b981?style=flat-square)](https://github.com/Lijiaxu1004/enterprise-ai-qa/releases/tag/v2.2.0)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7%20Strict-3178c6?style=flat-square&logo=typescript&logoColor=white)](./tsconfig.base.json)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D20-339933?style=flat-square&logo=node.js&logoColor=white)](./package.json)
 [![Docker](https://img.shields.io/badge/Docker-GHCR%20Ready-2496ed?style=flat-square&logo=docker&logoColor=white)](./deploy/docker-compose.platform.yml)
-[![Tests](https://img.shields.io/badge/Tests-57%2F57%20Passing-22c55e?style=flat-square)](#-5-分钟快速开始)
+[![Tests](https://img.shields.io/badge/Tests-61%2F61%20Passing-22c55e?style=flat-square)](#-5-分钟快速开始)
 [![License](https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square)](./LICENSE)
 
 [快速开始](#-5-分钟快速开始) · [架构设计](#%EF%B8%8F-系统架构全景) · [核心对比](#-为什么选择-enterprise-ai-qa) · [GitOps 指令](#-github-gitops-交互协议) · [设计规格库](./docs/README.md)
@@ -124,7 +124,11 @@ npm run ai-qa -- doctor --ping
 # 2. 对任意 URL 执行 L1 盲测并自动打开可视化报告站
 npm run ai-qa -- run https://your-staging-app.com --personas pm,novice --focus "核心业务流程" --open
 
-# 3. 查看历史记录、回看报告或在业务仓库初始化 ai-qa.yaml
+# 3. 基于 L1 测试报告对本地源码执行 L2 只读根因诊断或 L3 隔离分支自愈修复
+npm run ai-qa -- fix ./path/to/your-repo --mode L2
+npm run ai-qa -- fix ./path/to/your-repo --open
+
+# 4. 查看历史记录、回看报告或在业务仓库初始化 ai-qa.yaml
 npm run ai-qa -- list
 npm run ai-qa -- report
 npm run ai-qa -- init ./path/to/your-repo

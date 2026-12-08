@@ -8,11 +8,11 @@
 
 🌐 **English** | [简体中文](./README.zh-CN.md) | [繁體中文](./README.zh-TW.md) | [日本語](./README.ja.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md)
 
-[![Release](https://img.shields.io/badge/release-v2.1.0-10b981?style=flat-square)](https://github.com/Lijiaxu1004/enterprise-ai-qa/releases/tag/v2.1.0)
+[![Release](https://img.shields.io/badge/release-v2.2.0-10b981?style=flat-square)](https://github.com/Lijiaxu1004/enterprise-ai-qa/releases/tag/v2.2.0)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7%20Strict-3178c6?style=flat-square&logo=typescript&logoColor=white)](./tsconfig.base.json)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D20-339933?style=flat-square&logo=node.js&logoColor=white)](./package.json)
 [![Docker](https://img.shields.io/badge/Docker-GHCR%20Ready-2496ed?style=flat-square&logo=docker&logoColor=white)](./deploy/docker-compose.platform.yml)
-[![Tests](https://img.shields.io/badge/Tests-57%2F57%20Passing-22c55e?style=flat-square)](#-5-minute-quick-start)
+[![Tests](https://img.shields.io/badge/Tests-61%2F61%20Passing-22c55e?style=flat-square)](#-5-minute-quick-start)
 [![License](https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square)](./LICENSE)
 
 [Quick Start](#-5-minute-quick-start) · [Architecture](#%EF%B8%8F-system-architecture) · [Why Enterprise AI QA](#-why-enterprise-ai-qa) · [GitOps Protocol](#-github-gitops-protocol) · [Design Specs](./docs/README.md)
@@ -124,7 +124,11 @@ npm run ai-qa -- doctor --ping
 # 2. Run autonomous L1 blind testing against any live URL & open report viewer
 npm run ai-qa -- run https://your-staging-app.com --personas pm,novice --focus "Checkout flow" --open
 
-# 3. Browse past runs or scaffold ai-qa.yaml in any repository
+# 3. Run L2 root-cause diagnosis or L3 isolated-branch auto-fix from an L1 run
+npm run ai-qa -- fix ./path/to/your-repo --mode L2
+npm run ai-qa -- fix ./path/to/your-repo --open
+
+# 4. Browse past runs or scaffold ai-qa.yaml in any repository
 npm run ai-qa -- list
 npm run ai-qa -- report
 npm run ai-qa -- init ./path/to/your-repo

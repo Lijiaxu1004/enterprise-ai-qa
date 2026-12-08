@@ -1,6 +1,6 @@
 {
   "name": "@ai-qa/cli",
-  "version": "1.1.0",
+  "version": "2.2.0",
   "private": true,
   "type": "module",
   "main": "./dist/index.js",
@@ -22,6 +22,7 @@
     "@ai-qa/contracts": "*",
     "@ai-qa/denoise-pipeline": "*",
     "@ai-qa/drivers": "*",
+    "@ai-qa/fixer-agent": "*",
     "@ai-qa/model-gateway": "*",
     "@ai-qa/persona-engine": "*",
     "@ai-qa/report-web": "*"

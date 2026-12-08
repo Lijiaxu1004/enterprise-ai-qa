@@ -1,0 +1,4 @@
+cd /d "d:\Antigravity project\Creative pro"
+(如果之后修改了代码或刚拉取了更新，可先执行一次 npm run build -w @ai-qa/report-web 再启动；当前本地已经编译好，可直接 start。)
+npm run start -w @ai-qa/report-web
+http://localhost:8080/workbench

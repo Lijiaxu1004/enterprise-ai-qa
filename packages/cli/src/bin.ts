@@ -8,6 +8,7 @@ import {
   renderHelpText
 } from "./args.js";
 import { runDoctorCommand } from "./commands/doctor.js";
+import { runFixCommand } from "./commands/fix.js";
 import { runInitCommand } from "./commands/init.js";
 import { runListCommand, runReportCommand } from "./commands/report.js";
 import { runAutonomousQaCommand } from "./commands/run.js";
@@ -16,7 +17,7 @@ export async function executeCli(argv: string[]): Promise<number> {
   const parsed = parseCliArgs(argv);
 
   if (getBoolFlag(parsed.flags, "version") || getBoolFlag(parsed.flags, "v")) {
-    console.log("@ai-qa/cli v1.1.0");
+    console.log("@ai-qa/cli v2.2.0");
     return 0;
   }
 
@@ -72,6 +73,56 @@ export async function executeCli(argv: string[]): Promise<number> {
       process.once("SIGTERM", stop);
     });
     return rep.exitCode;
+  }
+
+  if (parsed.command === "fix") {
+    const repoDir = parsed.positionals[0];
+    if (!repoDir) {
+      console.error("Error: Missing repository directory. Usage: ai-qa fix <repo-dir> [options]");
+      return 1;
+    }
+
+    const rawMode = getStringFlag(parsed.flags, "mode")?.toUpperCase();
+    const mode: "L2" | "L3" = rawMode === "L2" ? "L2" : "L3";
+    const maxTicketsStr = getStringFlag(parsed.flags, "max-tickets");
+    const maxAttemptsStr = getStringFlag(parsed.flags, "max-attempts");
+    const budgetStr = getStringFlag(parsed.flags, "budget");
+    const portStr = getStringFlag(parsed.flags, "port");
+    const openReport = getBoolFlag(parsed.flags, "open");
+
+    const res = await runFixCommand({
+      repoDir,
+      runId: getStringFlag(parsed.flags, "run"),
+      mode,
+      branchName: getStringFlag(parsed.flags, "branch"),
+      artifactsDir: getStringFlag(parsed.flags, "artifacts"),
+      maxTicketsPerRound: maxTicketsStr ? Number(maxTicketsStr) : undefined,
+      maxAttemptsPerTicket: maxAttemptsStr ? Number(maxAttemptsStr) : undefined,
+      includeP2: getBoolFlag(parsed.flags, "include-p2"),
+      budgetUsd: budgetStr ? Number(budgetStr) : undefined,
+      allowPaths: getMultiFlag(parsed.flags, "allow-path"),
+      forbidPaths: getMultiFlag(parsed.flags, "forbid-path"),
+      verifyCommands: getMultiFlag(parsed.flags, "verify"),
+      allowDirty: getBoolFlag(parsed.flags, "allow-dirty"),
+      reverify: getBoolFlag(parsed.flags, "reverify"),
+      reverifyUrl: getStringFlag(parsed.flags, "reverify-url"),
+      mock: getBoolFlag(parsed.flags, "mock"),
+      json: getBoolFlag(parsed.flags, "json"),
+      openReport,
+      reportPort: portStr ? Number(portStr) : undefined
+    });
+
+    if (openReport && res.reportServerClose) {
+      await new Promise<void>((resolveStop) => {
+        const stop = () => {
+          void res.reportServerClose!().finally(() => resolveStop());
+        };
+        process.once("SIGINT", stop);
+        process.once("SIGTERM", stop);
+      });
+    }
+
+    return res.exitCode;
   }
 
   // command === "run"

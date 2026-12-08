@@ -210,6 +210,15 @@ export class PersonaAgentRunner {
     if (currentObs.url) {
       ledger.recordRouteVisit(currentObs.url, persona.id);
     }
+    const discoverFn = (driver as unknown as {
+      discoverRoutes?: (h: SessionHandle, maxRoutes?: number) => Promise<string[]>;
+    }).discoverRoutes;
+    if (typeof discoverFn === "function") {
+      const foundRoutes = await discoverFn.call(driver, sessionHandle, 25).catch(() => []);
+      if (foundRoutes.length > 0) {
+        ledger.addDiscoveredRoutes(foundRoutes);
+      }
+    }
 
     const triggerCritic = async (
       reason: CriticTriggerReason,
@@ -459,6 +468,12 @@ export class PersonaAgentRunner {
 
       if (currentObs.url) {
         ledger.recordRouteVisit(currentObs.url, persona.id);
+      }
+      if (typeof discoverFn === "function") {
+        const foundRoutes = await discoverFn.call(driver, sessionHandle, 25).catch(() => []);
+        if (foundRoutes.length > 0) {
+          ledger.addDiscoveredRoutes(foundRoutes);
+        }
       }
 
       if (driver instanceof H5PlaywrightDriver) {

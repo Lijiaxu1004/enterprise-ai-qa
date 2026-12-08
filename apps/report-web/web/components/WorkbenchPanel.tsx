@@ -16,9 +16,13 @@ export function WorkbenchPanel({ onRunCompleted }: WorkbenchPanelProps) {
   const [focusText, setFocusText] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [maxSteps, setMaxSteps] = useState(6);
+  const [maxSteps, setMaxSteps] = useState(8);
   const [budgetUsd, setBudgetUsd] = useState(2.0);
   const [mockMode, setMockMode] = useState(false);
+  const [crawlAllPages, setCrawlAllPages] = useState(true);
+  const [autoFixMode, setAutoFixMode] = useState<"none" | "L2" | "L3">("none");
+  const [autoFixRepoDir, setAutoFixRepoDir] = useState("");
+  const [reverifyAfterFix, setReverifyAfterFix] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [activeJob, setActiveJob] = useState<WorkbenchJobRecord | null>(null);
@@ -81,7 +85,12 @@ export function WorkbenchPanel({ onRunCompleted }: WorkbenchPanelProps) {
           ...(password ? { password } : {}),
           maxSteps,
           budgetUsd,
-          mock: mockMode
+          mock: mockMode,
+          crawlAllPages,
+          autoFixMode,
+          ...(autoFixMode !== "none" && autoFixRepoDir.trim()
+            ? { autoFixRepoDir: autoFixRepoDir.trim(), reverifyAfterFix }
+            : {})
         })
       });
 
@@ -227,14 +236,79 @@ export function WorkbenchPanel({ onRunCompleted }: WorkbenchPanelProps) {
             </label>
           </div>
 
-          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, margin: "8px 0 14px", color: "#334155" }}>
-            <input
-              type="checkbox"
-              checked={mockMode}
-              onChange={(e) => setMockMode(e.target.checked)}
-            />
-            使用本地离线 Mock 模型（无云端 API Key 或冒烟演示时勾选）
-          </label>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6, margin: "8px 0 12px" }}>
+            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "#0f172a" }}>
+              <input
+                type="checkbox"
+                checked={crawlAllPages}
+                onChange={(e) => setCrawlAllPages(e.target.checked)}
+              />
+              全站路由与菜单自动发现（自动扫描并逐页巡检，动态放宽步数上限）
+            </label>
+            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "#334155" }}>
+              <input
+                type="checkbox"
+                checked={mockMode}
+                onChange={(e) => setMockMode(e.target.checked)}
+              />
+              使用本地离线 Mock 模型
+              {caps && caps.llmProvider !== "mock" && (
+                <span style={{ color: "#0f766e", fontSize: 12 }}>
+                  （已检测到真实模型 {caps.llmProvider}/{caps.llmModel}，建议取消勾选以启用真实 AI）
+                </span>
+              )}
+            </label>
+          </div>
+
+          <div
+            style={{
+              border: "1px solid #e2e8f0",
+              borderRadius: 8,
+              padding: 10,
+              marginBottom: 12,
+              background: "#f8fafc"
+            }}
+          >
+            <div style={{ fontSize: 13, fontWeight: 600, color: "#0f172a", marginBottom: 6 }}>
+              一键测试 + 源码自愈闭环（可选）
+            </div>
+            <label className="wb-label">
+              发现缺陷后自动执行自愈模式
+              <select
+                className="wb-input"
+                value={autoFixMode}
+                onChange={(e) => setAutoFixMode(e.target.value as "none" | "L2" | "L3")}
+              >
+                <option value="none">仅执行 L1 全站测试（不修改源码）</option>
+                <option value="L2">测试完成后自动 L2 只读根因诊断</option>
+                <option value="L3">测试完成后自动 L3 隔离分支修复 + 复测对比</option>
+              </select>
+            </label>
+            {autoFixMode !== "none" && (
+              <>
+                <label className="wb-label">
+                  关联本地源码 Git 仓库路径
+                  <input
+                    className="wb-input"
+                    type="text"
+                    value={autoFixRepoDir}
+                    onChange={(e) => setAutoFixRepoDir(e.target.value)}
+                    placeholder="例如 D:\projects\my-web-app"
+                  />
+                </label>
+                {autoFixMode === "L3" && (
+                  <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "#334155" }}>
+                    <input
+                      type="checkbox"
+                      checked={reverifyAfterFix}
+                      onChange={(e) => setReverifyAfterFix(e.target.checked)}
+                    />
+                    修复提交后自动复测对应缺陷路由并生成 Before/After 视觉对比
+                  </label>
+                )}
+              </>
+            )}
+          </div>
 
           {submitError && (
             <div className="alert-warn" style={{ marginBottom: 10 }}>

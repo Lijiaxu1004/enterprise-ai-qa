@@ -232,4 +232,72 @@ describe("V2-D Persona Timeline Telemetry & Defect Self-Healing E2E", () => {
     });
     expect(res.statusCode).toBe(200);
   });
+
+  it("discovers and crawls all multi-page routes in mock workbench mode and renders coverage checklist in View 2", async () => {
+    const artifactsRoot = createTempDir("v30-crawl-art-");
+    const targetServer = createServer((req, res) => {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      const nav = `<nav><a href="/">首页</a> <a href="/orders">订单</a> <a href="/users">用户</a> <a href="/settings">设置</a></nav>`;
+      if (req.url === "/orders") {
+        res.end(`<html><body>${nav}<h1>订单管理</h1></body></html>`);
+      } else if (req.url === "/users") {
+        res.end(`<html><body>${nav}<h1>用户管理</h1></body></html>`);
+      } else if (req.url === "/settings") {
+        res.end(`<html><body>${nav}<h1>系统设置</h1></body></html>`);
+      } else {
+        res.end(`<html><body>${nav}<h1>控制台首页</h1></body></html>`);
+      }
+    });
+    await new Promise<void>((r) => targetServer.listen(0, "127.0.0.1", () => r()));
+    cleanups.push(() => new Promise((r) => targetServer.close(() => r())));
+    const addr = targetServer.address() as { port: number };
+
+    const app = await buildReportWebServer({ artifactsRoot, readOnly: false });
+    await app.listen({ host: "127.0.0.1", port: 0 });
+    cleanups.push(() => app.close());
+    const reportAddr = app.server.address() as { port: number };
+    const baseUrl = `http://127.0.0.1:${reportAddr.port}`;
+
+    const startRes = await fetch(`${baseUrl}/api/workbench/runs`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        url: `http://127.0.0.1:${addr.port}/`,
+        target: "web",
+        personas: ["picky-pm"],
+        maxSteps: 6,
+        crawlAllPages: true,
+        mock: true
+      })
+    });
+    expect(startRes.status).toBe(202);
+    const job = (await startRes.json()) as { jobId: string; runId: string; status: string };
+
+    let finalJob = job;
+    for (let i = 0; i < 60; i++) {
+      await new Promise((r) => setTimeout(r, 400));
+      const poll = await fetch(`${baseUrl}/api/workbench/jobs/${job.jobId}`);
+      finalJob = (await poll.json()) as typeof job;
+      if (finalJob.status === "completed" || finalJob.status === "failed") break;
+    }
+    expect(finalJob.status).toBe("completed");
+
+    const bundleRes = await fetch(`${baseUrl}/api/runs/${job.runId}`);
+    const bundle = (await bundleRes.json()) as RunReportBundle;
+    const tl = bundle.timelines[0]!;
+    expect(tl.steps.length).toBeGreaterThanOrEqual(3);
+    expect(tl.discoveredRoutes).toEqual(
+      expect.arrayContaining(["/", "/orders", "/users", "/settings"])
+    );
+    expect(tl.visitedRoutes).toEqual(
+      expect.arrayContaining(["/", "/orders", "/users", "/settings"])
+    );
+
+    const browser = await launchHeadlessBrowser();
+    cleanups.push(() => browser.close());
+    const page = await browser.newPage();
+    await page.goto(`${baseUrl}/runs/${job.runId}`, { waitUntil: "networkidle" });
+    await page.getByRole("tab", { name: /2\. 人格视角时间轴回放/ }).click();
+    await page.getByText(/全站页面覆盖清单/).waitFor({ state: "visible", timeout: 5000 });
+  }, 60_000);
 });

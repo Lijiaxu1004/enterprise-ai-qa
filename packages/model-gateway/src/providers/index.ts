@@ -392,9 +392,76 @@ export class MockProvider implements ModelProviderAdapter {
     if (text === undefined) {
       if (request.response_format === "json") {
         if (combinedPrompt.includes("want_screenshot") && combinedPrompt.includes("goal_completed")) {
-          const isFirstStep = combinedPrompt.includes('"step_number":1');
-          text = JSON.stringify(
-            isFirstStep
+          let decisionObj: Record<string, unknown> | null = null;
+          try {
+            const userMsg = request.messages.find((m) => m.role === "user");
+            const sysMsg = request.messages.find((m) => m.role === "system");
+            const userText = userMsg ? flattenContentToText(userMsg.content) : "{}";
+            const sysText = sysMsg ? flattenContentToText(sysMsg.content) : "";
+            const parsedUser = JSON.parse(userText) as {
+              step_number?: number;
+              recent_steps?: Array<{ action?: string; target?: string }>;
+              observation?: {
+                url?: string;
+                a11yTree?: Array<{ role?: string; name?: string; disabled?: boolean }>;
+              };
+            };
+            const stepNum = parsedUser.step_number ?? 1;
+            const visitedTargets = new Set(
+              (parsedUser.recent_steps ?? []).map((s) => `${s.action ?? ""}:${s.target ?? ""}`)
+            );
+            const routeHintMatch = sysText.match(
+              /以下页面或入口尚未被当前人格覆盖，请优先依次切换探索：([^\n]+)/
+            );
+            const unvisitedRoutes = routeHintMatch?.[1]
+              ? routeHintMatch[1]
+                  .split("、")
+                  .map((s) => s.trim())
+                  .filter((r) => r.length > 0 && !visitedTargets.has(`navigate:${r}`))
+              : [];
+
+            if (unvisitedRoutes.length > 0 && stepNum <= 10) {
+              const nextRoute = unvisitedRoutes[0]!;
+              decisionObj = {
+                thought: `[mock] 发现未覆盖业务页面 ${nextRoute}，切换前往检查渲染与交互状态。`,
+                expect: `页面 ${nextRoute} 正常加载且无报错`,
+                goal_completed: false,
+                want_screenshot: true,
+                frustration_delta: 0,
+                action: { action: "navigate", target: nextRoute }
+              };
+            } else if (stepNum <= 3) {
+              const candidates = (parsedUser.observation?.a11yTree ?? []).filter(
+                (n) =>
+                  !n.disabled &&
+                  (n.role === "link" || n.role === "button") &&
+                  n.name &&
+                  n.name.trim().length > 0 &&
+                  !visitedTargets.has(`click:${n.name.trim()}`)
+              );
+              const nextNode = candidates[0];
+              if (nextNode && nextNode.name) {
+                decisionObj = {
+                  thought: `[mock] 尝试点击当前页面交互元素「${nextNode.name.trim()}」验证响应反馈。`,
+                  expect: `元素「${nextNode.name.trim()}」响应正常`,
+                  goal_completed: false,
+                  want_screenshot: true,
+                  frustration_delta: 0,
+                  action: {
+                    action: "click",
+                    role: nextNode.role ?? "button",
+                    target: nextNode.name.trim()
+                  }
+                };
+              }
+            }
+          } catch {
+            // fallback below
+          }
+
+          if (!decisionObj) {
+            const isFirstStep = combinedPrompt.includes('"step_number":1');
+            decisionObj = isFirstStep
               ? {
                   thought: "[mock] 首次进入目标页面，等待首屏稳定并采集可视化快照。",
                   expect: "页面主视图正常渲染，无脚本报错或白屏",
@@ -404,14 +471,15 @@ export class MockProvider implements ModelProviderAdapter {
                   action: { action: "wait", target: "body", value: "200" }
                 }
               : {
-                  thought: "[mock] 页面首屏与关键容器均已正常响应，结束本轮探索。",
-                  expect: "核心可用性检查完成",
+                  thought: "[mock] 已完成当前页面及已发现路由巡检，结束本轮探索。",
+                  expect: "全站主要页面可用性检查完成",
                   goal_completed: true,
                   want_screenshot: true,
                   frustration_delta: 0,
                   action: { action: "assert", target: "body" }
-                }
-          );
+                };
+          }
+          text = JSON.stringify(decisionObj);
         } else if (
           combinedPrompt.includes("trigger_reason") &&
           combinedPrompt.includes("steps_history")

@@ -328,17 +328,55 @@ export function App() {
 
           {!activeTimeline ? (
             <p style={{ color: "#475569" }}>本次运行未记录人格探索时间轴。</p>
-          ) : activeTimeline.steps.length === 0 ? (
-            <div className="alert-warn" style={{ marginTop: 8 }}>
-              <strong>该人格本次未产生有效操作步骤（0 步）</strong>
-              <div style={{ marginTop: 6, fontSize: 13 }}>
-                {activeTimeline.abortedReason
-                  ? `中断原因：${activeTimeline.abortedReason}`
-                  : "可能原因：目标站点无法访问/超时、大模型返回格式异常、或在首页观察后即提前结束。"}
-              </div>
-            </div>
           ) : (
-            <div className="grid-2">
+            <>
+              {activeTimeline.discoveredRoutes && activeTimeline.discoveredRoutes.length > 0 && (
+                <div
+                  style={{
+                    background: "#f8fafc",
+                    border: "1px solid #e2e8f0",
+                    borderRadius: 8,
+                    padding: "10px 12px",
+                    marginBottom: 14
+                  }}
+                >
+                  <div style={{ fontSize: 12, fontWeight: 600, color: "#334155", marginBottom: 6 }}>
+                    全站页面覆盖清单（已覆盖{" "}
+                    {
+                      activeTimeline.discoveredRoutes.filter((r) =>
+                        activeTimeline.visitedRoutes?.includes(r)
+                      ).length
+                    }{" "}
+                    / {activeTimeline.discoveredRoutes.length} 页）
+                  </div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                    {activeTimeline.discoveredRoutes.map((route) => {
+                      const visited = activeTimeline.visitedRoutes?.includes(route) ?? false;
+                      return (
+                        <span
+                          key={route}
+                          className={`badge ${visited ? "ready" : "neutral"}`}
+                          style={{ fontSize: 12 }}
+                        >
+                          {visited ? "✅" : "⏳"} {route}
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {activeTimeline.steps.length === 0 ? (
+                <div className="alert-warn" style={{ marginTop: 8 }}>
+                  <strong>该人格本次未产生有效操作步骤（0 步）</strong>
+                  <div style={{ marginTop: 6, fontSize: 13 }}>
+                    {activeTimeline.abortedReason
+                      ? `中断原因：${activeTimeline.abortedReason}`
+                      : "可能原因：目标站点无法访问/超时、大模型返回格式异常、或在首页观察后即提前结束。"}
+                  </div>
+                </div>
+              ) : (
+                <div className="grid-2">
               <div>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
                   <h4 style={{ margin: 0 }}>操作画面与点击红点回放</h4>
@@ -450,6 +488,8 @@ export function App() {
                 ))}
               </div>
             </div>
+              )}
+            </>
           )}
         </div>
       )}

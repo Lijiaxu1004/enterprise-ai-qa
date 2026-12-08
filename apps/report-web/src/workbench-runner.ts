@@ -62,10 +62,14 @@ export const WorkbenchRunRequestSchema = z.object({
   focusGoals: z.array(z.string().trim().min(1)).default([]),
   username: z.string().trim().optional(),
   password: z.string().optional(),
-  maxSteps: z.number().int().min(1).max(30).default(6),
+  maxSteps: z.number().int().min(1).max(35).default(6),
   budgetUsd: z.number().min(0.1).max(50).default(2.0),
   vision: z.boolean().optional(),
-  mock: z.boolean().default(false)
+  mock: z.boolean().default(false),
+  crawlAllPages: z.boolean().default(true),
+  autoFixRepoDir: z.string().trim().optional(),
+  autoFixMode: z.enum(["none", "L2", "L3"]).default("none"),
+  reverifyAfterFix: z.boolean().default(true)
 });
 export type WorkbenchRunRequest = z.infer<typeof WorkbenchRunRequestSchema>;
 
@@ -313,21 +317,14 @@ export class WorkbenchCoordinator {
     return job;
   }
 
-  private async executeFixJob(
+  private async executeFixForRunDir(
     job: WorkbenchJobRecord,
     runDir: string,
     req: WorkbenchFixRequest
-  ): Promise<void> {
-    job.status = "running";
-    job.startedAt = new Date().toISOString();
-
+  ): Promise<FixResult | null> {
     const repoDir = resolve(req.repoDir);
     if (!existsSync(repoDir)) {
-      job.status = "failed";
-      job.finishedAt = new Date().toISOString();
-      job.error = `仓库路径不存在：${repoDir}`;
-      this.appendLog(job, `自愈失败：${job.error}`);
-      return;
+      throw new Error(`仓库路径不存在：${repoDir}`);
     }
 
     let gwApp: Awaited<ReturnType<typeof buildModelGatewayServer>>["app"] | undefined;
@@ -408,10 +405,8 @@ export class WorkbenchCoordinator {
       );
 
       if (payload.tickets.length === 0) {
-        job.status = "completed";
-        job.finishedAt = new Date().toISOString();
         this.appendLog(job, "当前没有待修复的 P0/P1" + (req.includeP2 ? "/P2" : "") + " 缺陷。");
-        return;
+        return null;
       }
 
       const routing = req.useMock ? createDefaultMockRouting() : createRoutingFromEnv();
@@ -459,6 +454,22 @@ export class WorkbenchCoordinator {
       if (fixResult.commits.length > 0) {
         this.appendLog(job, `生成本地提交：${fixResult.commits.join(", ")}`);
       }
+      return fixResult;
+    } finally {
+      tokenStore?.revokeRun(`${job.runId}:fix:1`);
+      if (gwApp) await gwApp.close().catch(() => {});
+    }
+  }
+
+  private async executeFixJob(
+    job: WorkbenchJobRecord,
+    runDir: string,
+    req: WorkbenchFixRequest
+  ): Promise<void> {
+    job.status = "running";
+    job.startedAt = new Date().toISOString();
+    try {
+      await this.executeFixForRunDir(job, runDir, req);
       job.status = "completed";
       job.finishedAt = new Date().toISOString();
       this.appendLog(job, `自愈任务完成！已写回 fix_results.json。`);
@@ -467,9 +478,6 @@ export class WorkbenchCoordinator {
       job.finishedAt = new Date().toISOString();
       job.error = err instanceof Error ? err.message : String(err);
       this.appendLog(job, `自愈失败：${job.error}`);
-    } finally {
-      tokenStore?.revokeRun(`${job.runId}:fix:1`);
-      if (gwApp) await gwApp.close().catch(() => {});
     }
   }
 
@@ -611,6 +619,22 @@ export class WorkbenchCoordinator {
       const runner = new PersonaAgentRunner(testerGw, promptLibrary);
       const ledger = new CoverageLedger(goals);
 
+      let effectiveMaxSteps = req.maxSteps;
+      if (req.crawlAllPages) {
+        const discovered = await driver.discoverRoutes(sessionHandle, 25).catch(() => []);
+        if (discovered.length > 0) {
+          ledger.addDiscoveredRoutes(discovered);
+          effectiveMaxSteps = Math.max(
+            req.maxSteps,
+            Math.min(35, discovered.length * 3 + 4)
+          );
+          this.appendLog(
+            job,
+            `全站入口发现 ${discovered.length} 个页面（${discovered.slice(0, 6).join("、")}${discovered.length > 6 ? " ..." : ""}），自动放宽步数上限至 ${effectiveMaxSteps}`
+          );
+        }
+      }
+
       const observations: RawObservation[] = [];
       const objectiveMeta: Record<string, ObservationObjectiveMeta> = {};
       const timelines: Array<Record<string, unknown>> = [];
@@ -631,7 +655,7 @@ export class WorkbenchCoordinator {
               driver,
               sessionHandle,
               ledger,
-              maxStepsOverride: req.maxSteps,
+              maxStepsOverride: effectiveMaxSteps,
               artifactsDir: runDir,
               enableVision: criticVision,
               onStep: (ev) => {
@@ -751,13 +775,20 @@ export class WorkbenchCoordinator {
         return Math.round((avg / 5) * 100);
       };
 
+      const routeCoverage = ledger.getRouteCoverageSummary();
+      const enrichedTimelines = timelines.map((tl) => ({
+        ...tl,
+        discoveredRoutes: routeCoverage.discovered,
+        visitedRoutes: routeCoverage.visited
+      }));
+
       const saveJson = (name: string, data: unknown) => {
         writeFileSync(join(runDir, name), JSON.stringify(data, null, 2) + "\n", "utf8");
       };
       saveJson("run_state.json", runState);
       saveJson("findings.json", denoised.findings as Finding[]);
       saveJson("fix_results.json", []);
-      saveJson("timeline.json", timelines);
+      saveJson("timeline.json", enrichedTimelines);
       saveJson("suppressed_guardrails.json", denoised.suppressedByGuardrail);
       saveJson("regression.json", { total: 0, passed: 0, failed: 0, scripts: [] });
       saveJson("dimension_scores.json", {
@@ -766,6 +797,69 @@ export class WorkbenchCoordinator {
         data_integrity: avgDim("data_integrity"),
         compliance: avgDim("compliance")
       });
+
+      if (
+        req.autoFixRepoDir &&
+        req.autoFixMode !== "none" &&
+        denoised.findings.length > 0
+      ) {
+        this.appendLog(
+          job,
+          `[一键自愈] 检测到 ${denoised.findings.length} 条缺陷，自动启动 ${req.autoFixMode} 源码自愈（${req.autoFixRepoDir}）...`
+        );
+        try {
+          const autoFixRes = await this.executeFixForRunDir(job, runDir, {
+            repoDir: req.autoFixRepoDir,
+            mode: req.autoFixMode,
+            includeP2: false,
+            allowDirty: false,
+            useMock: req.mock
+          });
+          if (
+            autoFixRes &&
+            req.autoFixMode === "L3" &&
+            req.reverifyAfterFix &&
+            autoFixRes.commits.length > 0 &&
+            sessionHandle
+          ) {
+            this.appendLog(job, `[一键复测] 正在对修复后页面重新采样对比截图...`);
+            const beforeAfter: Record<string, { beforeShot: string; afterShot: string }> = {};
+            for (const f of denoised.findings) {
+              const beforeShot = f.evidence.screenshots[0];
+              if (!beforeShot) continue;
+              try {
+                await driver.act(sessionHandle, {
+                  action: "navigate",
+                  target: f.location.route
+                });
+                const afterObs = await driver.observe(sessionHandle, {
+                  includeScreenshot: true
+                });
+                if (afterObs.screenshot) {
+                  beforeAfter[f.finding_id] = {
+                    beforeShot,
+                    afterShot: afterObs.screenshot
+                  };
+                }
+              } catch {
+                // ignore individual reverify screenshot failure
+              }
+            }
+            if (Object.keys(beforeAfter).length > 0) {
+              saveJson("before_after.json", beforeAfter);
+              this.appendLog(
+                job,
+                `[一键复测] 已生成 ${Object.keys(beforeAfter).length} 组修复前后视觉对比图！`
+              );
+            }
+          }
+        } catch (fixErr) {
+          this.appendLog(
+            job,
+            `[一键自愈] 跳过/异常：${fixErr instanceof Error ? fixErr.message : String(fixErr)}`
+          );
+        }
+      }
 
       job.readinessScore = effectiveReadinessScore;
       job.verdict = effectiveReadinessVerdict;

@@ -49,6 +49,40 @@ export class CoverageLedger {
     }
   }
 
+  addDiscoveredRoutes(rawRoutes: string[]): string[] {
+    const added: string[] = [];
+    for (const r of rawRoutes) {
+      const norm = normalizeRoutePattern(r);
+      if (!this.knownRoutes.has(norm)) {
+        this.knownRoutes.add(norm);
+        if (!this.routes.has(norm)) {
+          this.routes.set(norm, { visits: 0, personas: new Set() });
+        }
+        added.push(norm);
+      }
+    }
+    return added;
+  }
+
+  getRouteCoverageSummary(): {
+    discovered: string[];
+    visited: string[];
+    unvisited: string[];
+  } {
+    const discovered: string[] = [];
+    const visited: string[] = [];
+    const unvisited: string[] = [];
+    for (const [route, stats] of this.routes.entries()) {
+      discovered.push(route);
+      if (stats.visits > 0) {
+        visited.push(route);
+      } else {
+        unvisited.push(route);
+      }
+    }
+    return { discovered, visited, unvisited };
+  }
+
   recordRouteVisit(rawRoute: string, personaId: string): void {
     const norm = normalizeRoutePattern(rawRoute);
     this.knownRoutes.add(norm);
@@ -129,7 +163,7 @@ export class CoverageLedger {
     if (unvisited.length === 0) {
       return "主路径已有访问记录，请重点探索异常边界输入与非常规回退路径。";
     }
-    return `以下页面或入口尚未被当前人格覆盖，请优先探索：${unvisited.slice(0, 4).join("、")}`;
+    return `以下页面或入口尚未被当前人格覆盖，请优先依次切换探索：${unvisited.slice(0, 8).join("、")}`;
   }
 
   snapshot(): CoverageSnapshot {

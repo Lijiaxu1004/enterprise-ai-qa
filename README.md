@@ -8,11 +8,11 @@
 
 🌐 **English** | [简体中文](./README.zh-CN.md) | [繁體中文](./README.zh-TW.md) | [日本語](./README.ja.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md)
 
-[![Release](https://img.shields.io/badge/release-v2.3.0-10b981?style=flat-square)](https://github.com/Lijiaxu1004/enterprise-ai-qa/releases/tag/v2.3.0)
+[![Release](https://img.shields.io/badge/release-v3.0.0-10b981?style=flat-square)](https://github.com/Lijiaxu1004/enterprise-ai-qa/releases/tag/v3.0.0)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7%20Strict-3178c6?style=flat-square&logo=typescript&logoColor=white)](./tsconfig.base.json)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D20-339933?style=flat-square&logo=node.js&logoColor=white)](./package.json)
 [![Docker](https://img.shields.io/badge/Docker-GHCR%20Ready-2496ed?style=flat-square&logo=docker&logoColor=white)](./deploy/docker-compose.platform.yml)
-[![Tests](https://img.shields.io/badge/Tests-64%2F64%20Passing-22c55e?style=flat-square)](#-5-minute-quick-start)
+[![Tests](https://img.shields.io/badge/Tests-65%2F65%20Passing-22c55e?style=flat-square)](#-5-minute-quick-start)
 [![License](https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square)](./LICENSE)
 
 [Quick Start](#-5-minute-quick-start) · [Architecture](#%EF%B8%8F-system-architecture) · [Why Enterprise AI QA](#-why-enterprise-ai-qa) · [GitOps Protocol](#-github-gitops-protocol) · [Design Specs](./docs/README.md)

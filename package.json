@@ -1,8 +1,8 @@
 {
   "name": "enterprise-ai-qa",
-  "version": "2.3.0",
+  "version": "3.0.0",
   "private": true,
-  "description": "Enterprise Autonomous QA & Self-Healing Engineering Platform (V2.3)",
+  "description": "Enterprise Autonomous QA & Self-Healing Engineering Platform (V3.0)",
   "type": "module",
   "workspaces": [
     "apps/*",

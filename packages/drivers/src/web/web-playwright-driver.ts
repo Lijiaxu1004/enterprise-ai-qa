@@ -449,6 +449,59 @@ export class WebPlaywrightDriver implements Driver {
     };
   }
 
+  /**
+   * 站点路由与菜单自动发现：提取当前页面同源 <a href> 与常见菜单项路由，供全站覆盖巡检使用。
+   */
+  async discoverRoutes(h: SessionHandle, maxRoutes = 25): Promise<string[]> {
+    const { rt } = this.getRoleRuntime(h);
+    const { page } = rt;
+    try {
+      const routes = await page.evaluate((limit: number) => {
+        const found = new Set<string>();
+        const origin = window.location.origin;
+        const addUrl = (rawHref: string | null) => {
+          if (!rawHref) return;
+          const trimmed = rawHref.trim();
+          if (
+            !trimmed ||
+            trimmed === "#" ||
+            trimmed.startsWith("javascript:") ||
+            trimmed.startsWith("mailto:") ||
+            trimmed.startsWith("tel:")
+          ) {
+            return;
+          }
+          try {
+            const u = new URL(trimmed, window.location.href);
+            if (u.origin !== origin) return;
+            if (u.pathname.startsWith("/api/")) return;
+            const normalized = `${u.pathname}${u.search}${u.hash.startsWith("#/") ? u.hash : ""}`;
+            found.add(normalized || "/");
+          } catch {
+            // ignore invalid href
+          }
+        };
+
+        addUrl(window.location.href);
+        const anchors = Array.from(
+          document.querySelectorAll("a[href], [data-href], [data-route]")
+        );
+        for (const el of anchors) {
+          if (found.size >= limit) break;
+          addUrl(
+            el.getAttribute("href") ??
+              el.getAttribute("data-href") ??
+              el.getAttribute("data-route")
+          );
+        }
+        return Array.from(found).slice(0, limit);
+      }, maxRoutes);
+      return routes;
+    } catch {
+      return [];
+    }
+  }
+
   async act(h: SessionHandle, action: Action): Promise<ActionResult> {
     const { session, rt } = this.getRoleRuntime(h, action.role);
     const { page } = rt;

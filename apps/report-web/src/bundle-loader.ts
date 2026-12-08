@@ -24,6 +24,8 @@ export interface PersonaTimelineBundle {
   displayName: string;
   videoFile?: string | undefined;
   abortedReason?: string | undefined;
+  discoveredRoutes?: string[] | undefined;
+  visitedRoutes?: string[] | undefined;
   steps: TimelineStepEntry[];
 }
 

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Finding, RunState } from "@ai-qa/contracts";
 import { launchHeadlessBrowser, WebPlaywrightDriver } from "@ai-qa/drivers";
-import { buildModelGatewayServer, createDefaultMockRouting } from "@ai-qa/model-gateway";
+import { buildModelGatewayServer, createDefaultMockRouting, invokeWithRetry } from "@ai-qa/model-gateway";
 import { buildReportWebServer, type RunReportBundle } from "@ai-qa/report-web";
 
 const tempDirs: string[] = [];
@@ -445,5 +445,63 @@ describe("V2-D Persona Timeline Telemetry & Defect Self-Healing E2E", () => {
     });
     expect(clickRes.outcome.kind).toBe("ok");
     expect(clickRes.observation.visibleText).toContain("SUBMITTED:王秀兰");
+  }, 30_000);
+
+  it("recovers from hallucinated action.role, resolves quoted/modal-close targets, and retries transient fetch failed", async () => {
+    // 1. invokeWithRetry retries transient `fetch failed`
+    let calls = 0;
+    const retryRes = await invokeWithRetry(
+      async () => {
+        calls += 1;
+        if (calls < 2) throw new TypeError("fetch failed");
+        return "ok";
+      },
+      2,
+      10
+    );
+    expect(retryRes).toBe("ok");
+    expect(calls).toBe(2);
+
+    // 2. Hallucinated role="居民" + quoted menu target + × modal close button
+    const artifactsRoot = createTempDir("v303-resilience-art-");
+    const targetServer = createServer((_req, res) => {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end(`<!doctype html><html><body>
+        <aside><a href="#scan" onclick="document.getElementById('out').textContent='SCAN_OPENED'">图像识别</a></aside>
+        <div id="modal"><button class="close-btn" onclick="this.parentElement.style.display='none'">×</button><p>详情弹窗</p></div>
+        <div id="out"></div>
+      </body></html>`);
+    });
+    await new Promise<void>((r) => targetServer.listen(0, "127.0.0.1", () => r()));
+    cleanups.push(() => new Promise((r) => targetServer.close(() => r())));
+    const addr = targetServer.address() as { port: number };
+
+    const driver = new WebPlaywrightDriver({ artifactsDir: artifactsRoot });
+    const h = await driver.open({
+      runId: "run_resilience_test",
+      round: 1,
+      targetId: "pc-web",
+      baseUrl: `http://127.0.0.1:${addr.port}/`,
+      roles: [{ role: "default", auth: { type: "anonymous" } }],
+      egressAllowlist: ["127.0.0.1"],
+      seed: 1
+    });
+    cleanups.push(() => driver.close(h));
+    await driver.observe(h);
+
+    const closeRes = await driver.act(h, {
+      role: "居民",
+      action: "click",
+      target: '弹窗右上角的"关闭"按钮'
+    });
+    expect(closeRes.outcome.kind).toBe("ok");
+
+    const menuRes = await driver.act(h, {
+      role: "居民",
+      action: "click",
+      target: '左侧菜单"图像识别"链接'
+    });
+    expect(menuRes.outcome.kind).toBe("ok");
+    expect(menuRes.observation.visibleText).toContain("SCAN_OPENED");
   }, 30_000);
 });

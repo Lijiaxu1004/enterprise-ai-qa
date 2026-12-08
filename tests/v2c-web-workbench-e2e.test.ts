@@ -69,7 +69,7 @@ describe("V2-C Web Workbench & Real-Time Execution Console E2E", () => {
       // Fill target URL, set 1 step, ensure mock mode checkbox is checked, and submit!
       await page.locator('input[type="url"]').fill(`http://127.0.0.1:${targetPort}/`);
       await page.locator('input[type="number"]').first().fill("1");
-      const mockCb = page.locator('input[type="checkbox"]').first();
+      const mockCb = page.getByLabel(/使用本地离线 Mock 模型/);
       if (!(await mockCb.isChecked())) {
         await mockCb.check();
       }

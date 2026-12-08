@@ -16,7 +16,7 @@ import {
 import { H5PlaywrightDriver, type MobileGeometryReport } from "@ai-qa/drivers";
 import type { CoverageLedger } from "./coverage-ledger.js";
 import { CriticAnalyzer, type CriticTriggerReason } from "./critic-analyzer.js";
-import type { ModelGatewayClient } from "./gateway-client.js";
+import { GatewayBudgetExceededError, type ModelGatewayClient } from "./gateway-client.js";
 import { PromptLibrary } from "./prompt-loader.js";
 import type { ExplorationGoal } from "./spec-extractor.js";
 
@@ -313,15 +313,28 @@ export class PersonaAgentRunner {
         }
       };
 
-      const fastResp = await this.gateway.complete({
-        tier: persona.model_tier.act,
-        response_format: "json",
-        temperature: 0.3,
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: JSON.stringify(fastPayload) }
-        ]
-      });
+      let fastResp: Awaited<ReturnType<ModelGatewayClient["complete"]>>;
+      try {
+        fastResp = await this.gateway.complete({
+          tier: persona.model_tier.act,
+          response_format: "json",
+          temperature: 0.3,
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: JSON.stringify(fastPayload) }
+          ]
+        });
+      } catch (err) {
+        if (err instanceof GatewayBudgetExceededError) {
+          throw err;
+        }
+        driverErrorCount += 1;
+        if (driverErrorCount >= 3) {
+          abortedReason = `gateway_error_3x:${err instanceof Error ? err.message : String(err)}`;
+          break;
+        }
+        continue;
+      }
 
       let rawParsedFast: unknown;
       try {

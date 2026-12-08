@@ -707,7 +707,13 @@ export class WorkbenchCoordinator {
       let totalDriverErrors = 0;
       let budgetTripped = false;
 
-      for (const persona of personas) {
+      for (let pIdx = 0; pIdx < personas.length; pIdx++) {
+        const persona = personas[pIdx]!;
+        if (pIdx > 0 && sessionHandle) {
+          await driver
+            .act(sessionHandle, { action: "navigate", target: startBaseUrl })
+            .catch(() => {});
+        }
         for (const goal of goals) {
           this.appendLog(job, `人格 [${persona.display_name}] 开始探索：${goal.goal}`);
           try {

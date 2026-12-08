@@ -57,18 +57,29 @@ function buildCandidateTargets(raw: string): string[] {
   if (!trimmed) return [];
   candidates.add(trimmed);
 
-  // Strip trailing parenthetical annotations like "姓名输入框（坐标约535,331）" or "Login (top right)"
+  // 1. Extract quoted inner labels like `左侧菜单"图像识别"链接`, `弹窗右上角的"关闭"按钮`, `点击「提交」`
+  const quoteMatches = trimmed.matchAll(/["“「『']([^"”」』']{1,40})["”」』']/g);
+  for (const m of quoteMatches) {
+    const inner = m[1]?.trim();
+    if (inner) candidates.add(inner);
+  }
+
+  // 2. Strip trailing parenthetical annotations like "姓名输入框（坐标约535,331）" or "Login (top right)"
   const noParens = trimmed.replace(/[（(][^）)]*[）)]\s*$/g, "").trim();
   if (noParens) candidates.add(noParens);
 
-  // Strip common Chinese/English UI widget type suffixes like "注册并登录按钮" -> "注册并登录", "姓名输入框" -> "姓名"
+  // 3. Strip common Chinese location prefixes & UI widget type suffixes
+  const prefixRe =
+    /^(?:左侧菜单(?:里的?|中的?|上的?)?|顶部导航(?:栏的?)?|右侧(?:菜单)?|弹窗右上角的?|弹窗上的?|弹窗中的?|页面上的?|页面中的?|表单中的?)\s*/i;
   const suffixRe =
     /(?:按钮|输入框|文本框|下拉框|选择框|菜单项|菜单|链接|图标|选项|卡片|button|btn|input|textbox|field|select|link)$/i;
   for (const base of Array.from(candidates)) {
-    const stripped = base.replace(suffixRe, "").trim();
-    if (stripped.length >= 1) {
-      candidates.add(stripped);
-    }
+    const noPrefix = base.replace(prefixRe, "").trim();
+    if (noPrefix.length >= 1) candidates.add(noPrefix);
+    const stripped = noPrefix.replace(suffixRe, "").trim();
+    if (stripped.length >= 1) candidates.add(stripped);
+    const unquoted = stripped.replace(/^["“「『']|["”」』']$/g, "").trim();
+    if (unquoted.length >= 1) candidates.add(unquoted);
   }
   return Array.from(candidates);
 }
@@ -217,6 +228,23 @@ export class LocatorResolver {
         };
         this.cache.set(cacheKey, resolved);
         return { locator: byText, resolved };
+      }
+
+      // 5b. Semantic modal close-button alias ("关闭" / "close" -> × / ✕ / aria-label / .close)
+      if (/^(?:关闭|close|×|✕|x)$/i.test(candidate)) {
+        const closeCss =
+          'button:has-text("×"):visible, button:has-text("✕"):visible, [aria-label*="关闭"]:visible, [aria-label*="close" i]:visible, button[class*="close" i]:visible, [role="button"][class*="close" i]:visible';
+        const byClose = page.locator(closeCss).first();
+        if ((await byClose.count().catch(() => 0)) > 0) {
+          const resolved: ResolvedLocator = {
+            strategy: "css",
+            locator: closeCss,
+            confidence: 0.86,
+            resolved_by: "ai"
+          };
+          this.cache.set(cacheKey, resolved);
+          return { locator: byClose, resolved };
+        }
       }
     }
 

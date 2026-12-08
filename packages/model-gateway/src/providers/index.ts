@@ -545,11 +545,19 @@ export async function invokeWithRetry<T>(
       return await fn();
     } catch (err) {
       lastError = err;
-      const retryable = err instanceof ProviderHttpError ? err.retryable : false;
+      const isNetworkTransient =
+        !(err instanceof ProviderHttpError) &&
+        err instanceof Error &&
+        /fetch failed|econnreset|etimedout|eai_again|socket hang up|und_err|network|abort/i.test(
+          `${err.message} ${String((err as { cause?: unknown }).cause ?? "")}`
+        );
+      const retryable =
+        err instanceof ProviderHttpError ? err.retryable : isNetworkTransient;
       if (!retryable || attempt === maxRetries) {
         throw err;
       }
-      await new Promise((r) => setTimeout(r, baseDelayMs * Math.pow(2, attempt)));
+      const delay = (isNetworkTransient ? Math.max(baseDelayMs, 250) : baseDelayMs) * Math.pow(2, attempt);
+      await new Promise((r) => setTimeout(r, delay));
     }
   }
   throw lastError;

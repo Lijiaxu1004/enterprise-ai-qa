@@ -371,13 +371,15 @@ export class WebPlaywrightDriver implements Driver {
     if (!session) {
       throw new Error(`Session not found: ${h.sessionId}`);
     }
-    const targetRole = roleOverride ?? h.activeRole;
-    const rt = session.roles.get(targetRole);
+    const requestedRole = roleOverride ?? h.activeRole;
+    const matched = session.roles.get(requestedRole);
+    const effectiveRole = matched ? requestedRole : h.activeRole;
+    const rt = matched ?? session.roles.get(h.activeRole) ?? session.roles.values().next().value;
     if (!rt) {
-      throw new Error(`Role "${targetRole}" not registered in session ${h.sessionId}`);
+      throw new Error(`No registered role runtime in session ${h.sessionId}`);
     }
-    session.handle.activeRole = targetRole;
-    h.activeRole = targetRole;
+    session.handle.activeRole = effectiveRole;
+    h.activeRole = effectiveRole;
     return { session, rt };
   }
 

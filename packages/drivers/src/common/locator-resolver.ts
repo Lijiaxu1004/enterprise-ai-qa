@@ -51,9 +51,31 @@ const ROLE_CANDIDATES: ReadonlyArray<Parameters<Page["getByRole"]>[0]> = [
   "combobox"
 ];
 
+function buildCandidateTargets(raw: string): string[] {
+  const candidates = new Set<string>();
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+  candidates.add(trimmed);
+
+  // Strip trailing parenthetical annotations like "姓名输入框（坐标约535,331）" or "Login (top right)"
+  const noParens = trimmed.replace(/[（(][^）)]*[）)]\s*$/g, "").trim();
+  if (noParens) candidates.add(noParens);
+
+  // Strip common Chinese/English UI widget type suffixes like "注册并登录按钮" -> "注册并登录", "姓名输入框" -> "姓名"
+  const suffixRe =
+    /(?:按钮|输入框|文本框|下拉框|选择框|菜单项|菜单|链接|图标|选项|卡片|button|btn|input|textbox|field|select|link)$/i;
+  for (const base of Array.from(candidates)) {
+    const stripped = base.replace(suffixRe, "").trim();
+    if (stripped.length >= 1) {
+      candidates.add(stripped);
+    }
+  }
+  return Array.from(candidates);
+}
+
 /**
  * 子规格 02 第 3 节：双定位器解析与项目级锚点缓存。
- * 优先级：项目缓存 -> data-testid -> ARIA role+name -> placeholder/label -> text -> 视觉兜底。
+ * 优先级：项目缓存 -> ref/css -> data-testid -> ARIA role+name -> placeholder/label/data-aiqa-label -> text -> 视觉兜底。
  */
 export class LocatorResolver {
   private readonly cache = new Map<string, ResolvedLocator>();
@@ -82,7 +104,7 @@ export class LocatorResolver {
       }
     }
 
-    // 1. Direct CSS selector escape hatch (when caller explicitly passes css=...)
+    // 1. Direct CSS selector or data-aiqa-ref escape hatch (css=... or ref=e0 / e0)
     if (semanticTarget.startsWith("css=")) {
       const css = semanticTarget.slice(4);
       const loc = page.locator(css).first();
@@ -98,71 +120,104 @@ export class LocatorResolver {
       }
     }
 
-    // 2. data-testid
-    const byTestId = page.getByTestId(semanticTarget);
-    if ((await byTestId.count().catch(() => 0)) > 0) {
-      const resolved: ResolvedLocator = {
-        strategy: "testid",
-        locator: semanticTarget,
-        confidence: 0.98,
-        resolved_by: "ai"
-      };
-      this.cache.set(cacheKey, resolved);
-      return { locator: byTestId.first(), resolved };
-    }
-
-    // 3. ARIA role + accessible name
-    for (const role of ROLE_CANDIDATES) {
-      const byRole = page.getByRole(role, { name: semanticTarget }).first();
-      if ((await byRole.count().catch(() => 0)) > 0) {
+    const refMatch = semanticTarget.trim().match(/^(?:ref=)?\[?(e\d+)\]?$/i);
+    if (refMatch?.[1]) {
+      const refCss = `[data-aiqa-ref="${refMatch[1].toLowerCase()}"]`;
+      const loc = page.locator(refCss).first();
+      if ((await loc.count().catch(() => 0)) > 0) {
         const resolved: ResolvedLocator = {
-          strategy: "role",
-          locator: `getByRole('${role}', { name: '${escapeSingleQuotes(semanticTarget)}' })`,
-          confidence: 0.94,
+          strategy: "css",
+          locator: refCss,
+          confidence: 0.98,
           resolved_by: "ai"
         };
         this.cache.set(cacheKey, resolved);
-        return { locator: byRole, resolved };
+        return { locator: loc, resolved };
       }
     }
 
-    // 4. Placeholder / label match for inputs
-    const byPlaceholder = page.getByPlaceholder(semanticTarget).first();
-    if ((await byPlaceholder.count().catch(() => 0)) > 0) {
-      const cssAttr = `[placeholder*="${semanticTarget.replace(/"/g, '\\"')}"]`;
-      const resolved: ResolvedLocator = {
-        strategy: "css",
-        locator: cssAttr,
-        confidence: 0.9,
-        resolved_by: "ai"
-      };
-      this.cache.set(cacheKey, resolved);
-      return { locator: byPlaceholder, resolved };
-    }
+    const candidates = buildCandidateTargets(semanticTarget);
 
-    const byLabel = page.getByLabel(semanticTarget).first();
-    if ((await byLabel.count().catch(() => 0)) > 0) {
-      const resolved: ResolvedLocator = {
-        strategy: "text",
-        locator: semanticTarget,
-        confidence: 0.88,
-        resolved_by: "ai"
-      };
-      this.cache.set(cacheKey, resolved);
-      return { locator: byLabel, resolved };
-    }
+    for (const candidate of candidates) {
+      // 2. data-testid
+      const byTestId = page.getByTestId(candidate);
+      if ((await byTestId.count().catch(() => 0)) > 0) {
+        const resolved: ResolvedLocator = {
+          strategy: "testid",
+          locator: candidate,
+          confidence: 0.98,
+          resolved_by: "ai"
+        };
+        this.cache.set(cacheKey, resolved);
+        return { locator: byTestId.first(), resolved };
+      }
 
-    // 5. Visible text match
-    const byText = page.getByText(semanticTarget, { exact: false }).first();
-    if ((await byText.count().catch(() => 0)) > 0) {
-      const resolved: ResolvedLocator = {
-        strategy: "text",
-        locator: semanticTarget,
-        confidence: 0.84,
-        resolved_by: "ai"
-      };
-      this.cache.set(cacheKey, resolved);
-      return { locator: byText, resolved };
+      // 3. ARIA role + accessible name
+      for (const role of ROLE_CANDIDATES) {
+        const byRole = page.getByRole(role, { name: candidate }).first();
+        if ((await byRole.count().catch(() => 0)) > 0) {
+          const resolved: ResolvedLocator = {
+            strategy: "role",
+            locator: `getByRole('${role}', { name: '${escapeSingleQuotes(candidate)}' })`,
+            confidence: 0.94,
+            resolved_by: "ai"
+          };
+          this.cache.set(cacheKey, resolved);
+          return { locator: byRole, resolved };
+        }
+      }
+
+      // 4. Placeholder / label / inferred data-aiqa-label match for inputs & buttons
+      const byPlaceholder = page.getByPlaceholder(candidate).first();
+      if ((await byPlaceholder.count().catch(() => 0)) > 0) {
+        const cssAttr = `[placeholder*="${candidate.replace(/"/g, '\\"')}"]`;
+        const resolved: ResolvedLocator = {
+          strategy: "css",
+          locator: cssAttr,
+          confidence: 0.9,
+          resolved_by: "ai"
+        };
+        this.cache.set(cacheKey, resolved);
+        return { locator: byPlaceholder, resolved };
+      }
+
+      const byLabel = page.getByLabel(candidate).first();
+      if ((await byLabel.count().catch(() => 0)) > 0) {
+        const resolved: ResolvedLocator = {
+          strategy: "text",
+          locator: candidate,
+          confidence: 0.88,
+          resolved_by: "ai"
+        };
+        this.cache.set(cacheKey, resolved);
+        return { locator: byLabel, resolved };
+      }
+
+      const escapedAttr = candidate.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+      const byInferred = page.locator(`[data-aiqa-label*="${escapedAttr}" i]:visible`).first();
+      if ((await byInferred.count().catch(() => 0)) > 0) {
+        const resolved: ResolvedLocator = {
+          strategy: "css",
+          locator: `[data-aiqa-label*="${escapedAttr}" i]`,
+          confidence: 0.87,
+          resolved_by: "ai"
+        };
+        this.cache.set(cacheKey, resolved);
+        return { locator: byInferred, resolved };
+      }
+
+      // 5. Visible text match
+      const byText = page.getByText(candidate, { exact: false }).first();
+      if ((await byText.count().catch(() => 0)) > 0) {
+        const resolved: ResolvedLocator = {
+          strategy: "text",
+          locator: candidate,
+          confidence: 0.84,
+          resolved_by: "ai"
+        };
+        this.cache.set(cacheKey, resolved);
+        return { locator: byText, resolved };
+      }
     }
 
     // 6. Visual model fallback (Midscene / VLM)

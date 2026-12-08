@@ -367,9 +367,9 @@ export class PersonaAgentRunner {
             outcome: "goal_completed",
             ...(currentObs.screenshot ? { screenshot: currentObs.screenshot } : {}),
             consoleErrors: currentObs.deltas.console.map((c) => `[${c.level}] ${c.text}`),
-            networkAlerts: currentObs.deltas.network.map(
-              (n) => `${n.method} ${n.url} -> ${n.status}`
-            )
+            networkAlerts: currentObs.deltas.network
+              .filter((n) => n.status >= 400 || n.status === 0)
+              .map((n) => `${n.method} ${n.url} -> ${n.status}`)
           });
         }
         ledger.recordGoalCompleted(goal.id);
@@ -429,9 +429,9 @@ export class PersonaAgentRunner {
             ? { screenshot: actResult.step.screenshot_after ?? currentObs.screenshot }
             : {}),
           consoleErrors: currentObs.deltas.console.map((c) => `[${c.level}] ${c.text}`),
-          networkAlerts: currentObs.deltas.network.map(
-            (n) => `${n.method} ${n.url} -> ${n.status}`
-          )
+          networkAlerts: currentObs.deltas.network
+            .filter((n) => n.status >= 400 || n.status === 0)
+            .map((n) => `${n.method} ${n.url} -> ${n.status}`)
         });
         driverErrorCount += 1;
         if (driverErrorCount >= 3) {
@@ -461,9 +461,9 @@ export class PersonaAgentRunner {
         outcome: outcomeDetail,
         ...(stepScreenshot ? { screenshot: stepScreenshot } : {}),
         consoleErrors: currentObs.deltas.console.map((c) => `[${c.level}] ${c.text}`),
-        networkAlerts: currentObs.deltas.network.map(
-          (n) => `${n.method} ${n.url} -> ${n.status}`
-        )
+        networkAlerts: currentObs.deltas.network
+          .filter((n) => n.status >= 400 || n.status === 0)
+          .map((n) => `${n.method} ${n.url} -> ${n.status}`)
       });
 
       if (currentObs.url) {

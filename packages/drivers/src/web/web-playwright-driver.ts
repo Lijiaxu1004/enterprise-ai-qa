@@ -391,13 +391,46 @@ export class WebPlaywrightDriver implements Driver {
           "a, button, input, textarea, select, [role='button'], [role='link'], [role='dialog']"
         )
       );
+      const inferLabel = (el: Element): string => {
+        const direct = (
+          el.getAttribute("aria-label") ||
+          (el as HTMLInputElement).placeholder ||
+          ""
+        ).trim();
+        if (direct) return direct;
+
+        const tag = el.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
+          const id = el.getAttribute("id");
+          if (id) {
+            const linked = document.querySelector(`label[for="${CSS.escape(id)}"]`);
+            if (linked?.textContent?.trim()) return linked.textContent.trim();
+          }
+          const parentLabel = el.closest("label");
+          if (parentLabel?.textContent?.trim()) return parentLabel.textContent.trim();
+
+          const prev = el.previousElementSibling;
+          if (prev && prev.textContent?.trim() && prev.textContent.trim().length <= 40) {
+            return prev.textContent.trim();
+          }
+          const container = el.parentElement;
+          if (container) {
+            const lbl = container.querySelector("label, .el-form-item__label, .ant-form-item-label");
+            if (lbl?.textContent?.trim()) return lbl.textContent.trim();
+          }
+          const attrFallback = el.getAttribute("name") || el.getAttribute("id") || "";
+          if (attrFallback) return attrFallback;
+        }
+        return (el.textContent || "").trim();
+      };
+
       const nodes = interactives
         .filter((el) => {
           const rect = el.getBoundingClientRect();
           return rect.width > 2 && rect.height > 2;
         })
         .slice(0, 120)
-        .map((el) => {
+        .map((el, idx) => {
         const rect = el.getBoundingClientRect();
         const htmlEl = el as HTMLElement & { disabled?: boolean; value?: string };
         const role =
@@ -409,17 +442,15 @@ export class WebPlaywrightDriver implements Driver {
               : el.tagName === "INPUT" || el.tagName === "TEXTAREA"
                 ? "textbox"
                 : el.tagName.toLowerCase());
-        const name = (
-          el.getAttribute("aria-label") ||
-          (el as HTMLInputElement).placeholder ||
-          el.textContent ||
-          ""
-        )
-          .trim()
-          .slice(0, 120);
+        const name = inferLabel(el).replace(/\s+/g, " ").trim().slice(0, 120);
+        const refId = `e${idx}`;
+        el.setAttribute("data-aiqa-ref", refId);
+        if (name) {
+          el.setAttribute("data-aiqa-label", name);
+        }
         return {
           role,
-          name,
+          name: name || refId,
           disabled: Boolean(htmlEl.disabled),
           ...(typeof htmlEl.value === "string" && htmlEl.value.length > 0
             ? { value: htmlEl.value.slice(0, 80) }

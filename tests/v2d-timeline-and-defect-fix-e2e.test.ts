@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Finding, RunState } from "@ai-qa/contracts";
-import { launchHeadlessBrowser } from "@ai-qa/drivers";
+import { launchHeadlessBrowser, WebPlaywrightDriver } from "@ai-qa/drivers";
 import { buildModelGatewayServer, createDefaultMockRouting } from "@ai-qa/model-gateway";
 import { buildReportWebServer, type RunReportBundle } from "@ai-qa/report-web";
 
@@ -400,4 +400,50 @@ describe("V2-D Persona Timeline Telemetry & Defect Self-Healing E2E", () => {
       expect.arrayContaining(["/#/dashboard", "/#/orders", "/#/users"])
     );
   }, 60_000);
+
+  it("resolves unlabeled inputs via nearby labels and strips Chinese UI suffixes like 按钮/输入框", async () => {
+    const artifactsRoot = createTempDir("v302-loc-art-");
+    const targetServer = createServer((_req, res) => {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end(`<!doctype html><html><body>
+        <form onsubmit="event.preventDefault(); document.getElementById('msg').textContent = 'SUBMITTED:' + document.getElementById('n').value;">
+          <div><label>姓名</label><input id="n" /></div>
+          <button type="submit">注册并登录</button>
+          <div id="msg"></div>
+        </form>
+      </body></html>`);
+    });
+    await new Promise<void>((r) => targetServer.listen(0, "127.0.0.1", () => r()));
+    cleanups.push(() => new Promise((r) => targetServer.close(() => r())));
+    const addr = targetServer.address() as { port: number };
+
+    const driver = new WebPlaywrightDriver({ artifactsDir: artifactsRoot });
+    const h = await driver.open({
+      runId: "run_loc_test",
+      round: 1,
+      targetId: "pc-web",
+      baseUrl: `http://127.0.0.1:${addr.port}/`,
+      roles: [{ role: "default", auth: { type: "anonymous" } }],
+      egressAllowlist: ["127.0.0.1"],
+      seed: 1
+    });
+    cleanups.push(() => driver.close(h));
+
+    const obs = await driver.observe(h);
+    expect(obs.a11yTree?.some((n) => n.role === "textbox" && n.name === "姓名")).toBe(true);
+
+    const typeRes = await driver.act(h, {
+      action: "type",
+      target: "姓名输入框（坐标约535,331）",
+      value: "王秀兰"
+    });
+    expect(typeRes.outcome.kind).toBe("ok");
+
+    const clickRes = await driver.act(h, {
+      action: "click",
+      target: "注册并登录按钮"
+    });
+    expect(clickRes.outcome.kind).toBe("ok");
+    expect(clickRes.observation.visibleText).toContain("SUBMITTED:王秀兰");
+  }, 30_000);
 });

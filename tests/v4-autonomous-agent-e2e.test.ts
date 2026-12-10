@@ -1,10 +1,11 @@
+import { createServer } from "node:http";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { type FixTicketPayload } from "@ai-qa/contracts";
+import { type Finding, type FixResult, type FixTicketPayload } from "@ai-qa/contracts";
 import {
   FixerRunner,
   LocalScopedToolboxRunner,
@@ -13,10 +14,12 @@ import {
 import {
   GatewayBudgetExceededError,
   type ModelGatewayClient,
+  ProjectMemoryStore,
   ReActAgentLoop,
   ToolPermissionDeniedError,
   ToolRegistry
 } from "@ai-qa/persona-engine";
+import { buildReportWebServer } from "@ai-qa/report-web";
 
 const tempDirs: string[] = [];
 
@@ -335,4 +338,188 @@ describe("V4.0 Autonomous ReAct Agent & Repo-Investigating Fixer E2E", () => {
       "return price * 0.8;"
     );
   });
+
+  it("persists site knowledge & episodic fix history across runs and injects memory into ReAct Fixer", async () => {
+    const memBase = createTempDir("v4-mem-");
+    const store = new ProjectMemoryStore(memBase, "shop.example.com");
+
+    const sampleFinding: Finding = {
+      schema_version: "1.0",
+      finding_id: "BUG-009",
+      fingerprint: "fp_998877665544",
+      status: "confirmed",
+      severity: "P1",
+      category: "wrong_result",
+      title: "Order discount total mismatch on /checkout",
+      location: { target_id: "pc-web", route: "/checkout" },
+      expected: "Total reflects 20% discount",
+      actual: "Total added +10",
+      canonical_steps: [{ index: 0, action: "navigate", target: "/checkout", value: null }],
+      evidence: { screenshots: [], console_errors: [], network: [] },
+      reproduction: { attempts: 2, succeeded: 2, verdict: "reproduced" },
+      cluster: { size: 1, personas: ["picky-pm"], first_seen_round: 1, last_seen_round: 1 },
+      flaky: false
+    };
+
+    const site = store.recordExplorationOutcome({
+      discoveredRoutes: ["/", "/checkout", "/orders"],
+      loginSucceededUrl: "https://shop.example.com/dashboard",
+      findings: [sampleFinding],
+      suppressedGuardrails: [{ observationId: "obs_1", ruleId: "GR-001", title: "Login redirect" }]
+    });
+    expect(site.discoveredRoutes).toEqual(["/", "/checkout", "/orders"]);
+    expect(site.highRiskRoutes["/checkout"]?.defectCount).toBe(1);
+
+    const fixRes: FixResult = {
+      schema_version: "1.0",
+      run_id: "run_mem_1",
+      round: 1,
+      branch: "ai-qa/fix-1",
+      commits: ["abc1234"],
+      per_ticket: [
+        {
+          ticket_id: "BUG-009",
+          action: "fixed",
+          root_cause: "Fixed applyDiscount in src/services/discount.mjs",
+          changed_files: ["src/services/discount.mjs"]
+        }
+      ],
+      verify: [],
+      modified_existing_tests: [],
+      scope_violations: []
+    };
+    const recorded = store.recordFixOutcome({
+      fixResult: fixRes,
+      tickets: [
+        {
+          ticket_id: "BUG-009",
+          fingerprint: "fp_998877665544",
+          severity: "P1",
+          category: "wrong_result",
+          title: "Order discount total mismatch on /checkout",
+          expected: "Total reflects 20% discount",
+          actual: "Total added +10",
+          steps: [{ index: 0, action: "navigate", target: "/checkout", value: null }],
+          evidence_summary: { screenshots: [], console_errors: [], network: [] },
+          location_hint: { route: "/checkout" },
+          previous_attempts: []
+        }
+      ]
+    });
+    expect(recorded).toBe(1);
+
+    const recalled = store.recallRelevantEpisodes("checkout discount mismatch", 3);
+    expect(recalled.some((e) => e.kind === "fix_succeeded" && e.changedFiles.includes("src/services/discount.mjs"))).toBe(true);
+    expect(store.buildExplorationMemoryHint()).toContain("/checkout(1次缺陷)");
+
+    // Verify ReActCodingAgentAdapter receives historical_memory in objective
+    let capturedObjective = "";
+    const captureGw: ModelGatewayClient = {
+      async complete(req) {
+        capturedObjective = String(req.messages[1]?.content ?? "");
+        return {
+          text: JSON.stringify({
+            thought: "done",
+            action: "final",
+            final_output: { action: "root_cause_only", root_cause: "checked memory", edits: [] }
+          }),
+          usage: { inputTokens: 10, outputTokens: 10 },
+          costUsd: 0.001,
+          latencyMs: 1,
+          model: "mock",
+          provider: "mock",
+          usedFallback: false
+        };
+      },
+      async embed() {
+        return {
+          vectors: [],
+          model: "mock",
+          provider: "mock",
+          usage: { inputTokens: 0, outputTokens: 0 },
+          costUsd: 0,
+          latencyMs: 1
+        };
+      }
+    };
+    const fixer = new ReActCodingAgentAdapter(captureGw, { memoryStore: store });
+    await fixer.propose({
+      mode: "L2",
+      ticket: {
+        ticket_id: "BUG-010",
+        fingerprint: "fp_000000000001",
+        severity: "P1",
+        category: "wrong_result",
+        title: "Checkout discount rounding bug",
+        expected: "100 -> 80",
+        actual: "100 -> 110",
+        steps: [],
+        evidence_summary: { screenshots: [], console_errors: [], network: [] },
+        location_hint: { route: "/checkout" },
+        previous_attempts: []
+      },
+      repairScope: { writable_repo: "shop", allowed_paths: ["src/**"], forbidden_paths: [], readonly_repos: [] },
+      writableRepoDir: memBase,
+      readonlyRepoDirs: {},
+      attemptNumber: 1
+    });
+    expect(capturedObjective).toContain("src/services/discount.mjs");
+
+    // Verify workbench recalls persisted routes on subsequent run
+    const artifactsRoot = createTempDir("v4-wb-mem-");
+    const srv = createServer((_req, res) => {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end('<html><body><a href="/reports">Reports</a><h1>Home</h1></body></html>');
+    });
+    await new Promise<void>((r) => srv.listen(0, "127.0.0.1", () => r()));
+    const port = (srv.address() as { port: number }).port;
+    const webApp = await buildReportWebServer({ artifactsRoot, readOnly: false });
+    await webApp.listen({ host: "127.0.0.1", port: 0 });
+    const webPort = (webApp.server.address() as { port: number }).port;
+    const baseUrl = `http://127.0.0.1:${webPort}`;
+
+    try {
+      const run1 = await (
+        await fetch(`${baseUrl}/api/workbench/runs`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            url: `http://127.0.0.1:${port}/`,
+            personas: ["picky-pm"],
+            maxSteps: 2,
+            mock: true
+          })
+        })
+      ).json() as { jobId: string; status: string };
+      for (let i = 0; i < 40; i++) {
+        await new Promise((r) => setTimeout(r, 300));
+        const st = await (await fetch(`${baseUrl}/api/workbench/jobs/${run1.jobId}`)).json() as { status: string };
+        if (st.status === "completed" || st.status === "failed") break;
+      }
+
+      const run2 = await (
+        await fetch(`${baseUrl}/api/workbench/runs`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            url: `http://127.0.0.1:${port}/`,
+            personas: ["picky-pm"],
+            maxSteps: 2,
+            mock: true
+          })
+        })
+      ).json() as { jobId: string; status: string; logs?: string[] };
+      let run2Done = run2;
+      for (let i = 0; i < 40; i++) {
+        await new Promise((r) => setTimeout(r, 300));
+        run2Done = await (await fetch(`${baseUrl}/api/workbench/jobs/${run2.jobId}`)).json() as typeof run2;
+        if (run2Done.status === "completed" || run2Done.status === "failed") break;
+      }
+      expect(run2Done.status).toBe("completed");
+      expect((run2Done.logs ?? []).some((l) => l.includes("[记忆体] 已召回历史站点路由"))).toBe(true);
+    } finally {
+      await webApp.close().catch(() => {});
+      await new Promise<void>((r) => srv.close(() => r()));
+    }
+  }, 45_000);
 });

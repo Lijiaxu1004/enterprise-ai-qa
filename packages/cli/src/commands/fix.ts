@@ -25,7 +25,7 @@ import {
   createDefaultMockRouting,
   createRoutingFromEnv
 } from "@ai-qa/model-gateway";
-import { InProcessModelGatewayClient } from "@ai-qa/persona-engine";
+import { InProcessModelGatewayClient, ProjectMemoryStore } from "@ai-qa/persona-engine";
 import { listRunSummaries } from "@ai-qa/report-web";
 import { loadLocalEnvFiles } from "../env-loader.js";
 import { runReportCommand } from "./report.js";
@@ -368,6 +368,7 @@ export async function runFixCommand(options: FixCommandOptions): Promise<FixComm
   const fixerToken = tokenStore.issue(`${runId}:fix:${nextRound}`, "fixer").token;
   const fixerGw = new InProcessModelGatewayClient(gwApp, fixerToken);
 
+  const fixMemoryStore = new ProjectMemoryStore(resolve(repoDir, ".ai-qa"), basename(repoDir));
   const toolbox = new LocalScopedToolboxRunner(repoDir, verifyCommands);
   const codingAgent: CodingAgentAdapter =
     options.codingAgent ??
@@ -377,6 +378,7 @@ export async function runFixCommand(options: FixCommandOptions): Promise<FixComm
         ? new GatewayCodingAgentAdapter(fixerGw)
         : new ReActCodingAgentAdapter(fixerGw, {
             toolbox,
+            memoryStore: fixMemoryStore,
             onTraceStep: (t) => {
               if (t.action === "tool_call" && t.toolName) {
                 log(`  [ReAct #${t.iteration}] ${t.toolName}(${JSON.stringify(t.toolArgs ?? {})})`);
@@ -404,6 +406,8 @@ export async function runFixCommand(options: FixCommandOptions): Promise<FixComm
     maxTicketsPerRound: options.maxTicketsPerRound ?? 3,
     maxAttemptsPerTicket: options.maxAttemptsPerTicket ?? 3
   });
+
+  fixMemoryStore.recordFixOutcome({ fixResult, tickets: payload.tickets });
 
   // 6. Persist updated fix_results.json and fix_report.md
   const updatedFixResults = [...previousFixResults, fixResult];

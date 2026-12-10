@@ -48,6 +48,7 @@ import {
   GatewayBudgetExceededError,
   InProcessModelGatewayClient,
   PersonaAgentRunner,
+  ProjectMemoryStore,
   PromptLibrary
 } from "@ai-qa/persona-engine";
 
@@ -474,11 +475,13 @@ export class WorkbenchCoordinator {
       const fixerToken = tokenStore.issue(`${job.runId}:fix:${nextRound}`, "fixer").token;
       const fixerGw = new InProcessModelGatewayClient(gwApp, fixerToken);
 
+      const fixMemoryStore = new ProjectMemoryStore(resolve(repoDir, ".ai-qa"), basename(repoDir));
       const toolbox = new LocalScopedToolboxRunner(repoDir, verifyCommands);
       const codingAgent: CodingAgentAdapter = usingMock
         ? new WorkbenchOfflineMockCodingAgent()
         : new ReActCodingAgentAdapter(fixerGw, {
             toolbox,
+            memoryStore: fixMemoryStore,
             onTraceStep: (t) => {
               if (t.action === "tool_call" && t.toolName) {
                 this.appendLog(
@@ -504,6 +507,14 @@ export class WorkbenchCoordinator {
         maxTicketsPerRound: 3,
         maxAttemptsPerTicket: 3
       });
+
+      const recordedCount = fixMemoryStore.recordFixOutcome({
+        fixResult,
+        tickets: payload.tickets
+      });
+      if (recordedCount > 0) {
+        this.appendLog(job, `[记忆体] 已沉淀 ${recordedCount} 条源码修复经验至 .ai-qa/memory`);
+      }
 
       writeFileSync(
         fixResultsPath,
@@ -692,7 +703,19 @@ export class WorkbenchCoordinator {
 
       const promptLibrary = new PromptLibrary(defaultPromptsDir);
       const runner = new PersonaAgentRunner(testerGw, promptLibrary);
-      const ledger = new CoverageLedger(goals);
+      const memoryStore = new ProjectMemoryStore(this.artifactsRoot, parsedUrl.host);
+      const siteKnowledge = memoryStore.loadSiteKnowledge();
+      const memoryHint = memoryStore.buildExplorationMemoryHint();
+      if (memoryHint && goals[0]) {
+        goals[0].goal = `${goals[0].goal}（${memoryHint}）`;
+      }
+      const ledger = new CoverageLedger(goals, siteKnowledge.discoveredRoutes);
+      if (siteKnowledge.discoveredRoutes.length > 0) {
+        this.appendLog(
+          job,
+          `[记忆体] 已召回历史站点路由 ${siteKnowledge.discoveredRoutes.length} 个`
+        );
+      }
 
       let effectiveMaxSteps = req.maxSteps;
       if (req.crawlAllPages) {
@@ -901,6 +924,17 @@ export class WorkbenchCoordinator {
         data_integrity: avgDim("data_integrity"),
         compliance: avgDim("compliance")
       });
+
+      const updatedMemory = memoryStore.recordExplorationOutcome({
+        discoveredRoutes: routeCoverage.discovered,
+        loginSucceededUrl: storageStatePath ? startBaseUrl : undefined,
+        findings: denoised.findings as Finding[],
+        suppressedGuardrails: denoised.suppressedByGuardrail
+      });
+      this.appendLog(
+        job,
+        `[记忆体] 已沉淀站点知识图谱（累计记忆 ${updatedMemory.discoveredRoutes.length} 个页面入口）`
+      );
 
       if (
         req.autoFixRepoDir &&

@@ -3,6 +3,7 @@ import { join, relative, resolve, sep } from "node:path";
 import { z } from "zod";
 import {
   type ModelGatewayClient,
+  type ProjectMemoryStore,
   PromptLibrary,
   ReActAgentLoop,
   type ReActStepTrace,
@@ -65,6 +66,7 @@ function walkRepoFiles(rootDir: string, subdir?: string, limit = 200): string[] 
 export interface ReActCodingAgentOptions {
   toolbox?: ToolboxRunner | undefined;
   prompts?: PromptLibrary | undefined;
+  memoryStore?: ProjectMemoryStore | undefined;
   maxIterations?: number | undefined;
   onTraceStep?: ((trace: ReActStepTrace) => void) | undefined;
 }
@@ -204,12 +206,14 @@ export class ReActCodingAgentAdapter implements CodingAgentAdapter {
       `Mode is "${request.mode}". In L2 mode, edits MUST be []. Always investigate with list_repo_files / search_repo_code / read_repo_file before submitting final_output.`
     ].join("\n");
 
+    const historicalMemory = this.options.memoryStore?.buildFixMemoryHint(request.ticket);
     const objective = JSON.stringify({
       mode: request.mode,
       attempt: request.attemptNumber,
       ticket: request.ticket,
       repair_scope: request.repairScope,
       readonly_repos: Object.keys(request.readonlyRepoDirs),
+      ...(historicalMemory ? { historical_memory: historicalMemory } : {}),
       ...(request.verifyFailureFeedback
         ? { previous_verify_failure: request.verifyFailureFeedback }
         : {})

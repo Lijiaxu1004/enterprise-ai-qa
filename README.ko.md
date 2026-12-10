@@ -4,20 +4,32 @@
 
 # Enterprise AI QA
 
-**엔터프라이즈 자율 페르소나 테스트 및 자가 치유 엔지니어링 플랫폼 (V1.0)**
+**엔터프라이즈 자율 페르소나 테스트 및 자가 치유 엔지니어링 플랫폼 (V4.0)**
 
 🌐 [English](./README.md) | [简体中文](./README.zh-CN.md) | [繁體中文](./README.zh-TW.md) | [日本語](./README.ja.md) | **한국어** | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md)
 
-[![Release](https://img.shields.io/badge/release-v1.0.0-10b981?style=flat-square)](https://github.com/Lijiaxu1004/enterprise-ai-qa/releases/tag/v1.0.0)
+[![Release](https://img.shields.io/badge/release-v4.0.0-10b981?style=flat-square)](https://github.com/Lijiaxu1004/enterprise-ai-qa/releases/tag/v4.0.0)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7%20Strict-3178c6?style=flat-square&logo=typescript&logoColor=white)](./tsconfig.base.json)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D20-339933?style=flat-square&logo=node.js&logoColor=white)](./package.json)
 [![Docker](https://img.shields.io/badge/Docker-GHCR%20Ready-2496ed?style=flat-square&logo=docker&logoColor=white)](./deploy/docker-compose.platform.yml)
-[![Tests](https://img.shields.io/badge/Tests-48%2F48%20Passing-22c55e?style=flat-square)](#-5분-빠른-시작)
+[![Tests](https://img.shields.io/badge/Tests-74%2F74%20Passing-22c55e?style=flat-square)](#-5분-빠른-시작)
 [![License](https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square)](./LICENSE)
 
 [빠른 시작](#-5분-빠른-시작) · [시스템 아키텍처](#%EF%B8%8F-시스템-아키텍처) · [비교표](#-왜-enterprise-ai-qa인가) · [GitOps 명령어](#-github-gitops-프로토콜) · [설계 명세서](./docs/README.md)
 
 </div>
+
+---
+
+## 🚀 V2.0 – V4.0 주요 진화 및 최적화
+
+| 버전 | 주요 추가 및 개선 사항 |
+| :--- | :--- |
+| **V4.0** | **자율 Agent 아키텍처**: `ReActAgentLoop` & `ToolRegistry`(L1/L2/L3 물리적 도구 권한 격리), 코드 탐색형 `ReActCodingAgentAdapter`, 영구 프로젝트 메모리 `ProjectMemoryStore`, `AgentSwarmCoordinator` 동적 핸드오프 및 `/workbench` `waiting_human` 일시 중지/재개 지원. |
+| **V3.0** | **전체 사이트 크롤러 및 원클릭 루프**: `discoverRoutes` 자동 경로 탐색, SPA `sessionStorage` 로그인 통과, 모호한 로케이터 개선 및 View 2 페이지 커버리지 체크리스트 추가. |
+| **V2.x** | **멀티모달 비전 감사·CLI 자가 치유·웹 워크벤치**: 실제 스크린샷 기반 Critic/Judge(`v2.0`), 무로그인 `/workbench`(`v2.1`), `ai-qa fix` CLI(`v2.2`), View 3 인라인 자가 치유 패널(`v2.3`). |
+
+전체 변경 내역은 [CHANGELOG.md](./CHANGELOG.md)를 참조하세요.
 
 ---
 
@@ -36,7 +48,7 @@ UI 변경마다 쉽게 깨지는 기존 E2E 스크립트나 소스 코드를 엿
 
 ## 🆚 왜 Enterprise AI QA인가?
 
-| 항목 | 기존 E2E 스크립트 | 일반 AI 테스트 데모 | **Enterprise AI QA (V1.0)** |
+| 항목 | 기존 E2E 스크립트 | 일반 AI 테스트 데모 | **Enterprise AI QA (V4.0)** |
 | :--- | :--- | :--- | :--- |
 | **유지보수성** | UI 변경 시 셀렉터 대거 실패 | 프롬프트 흔들림·무한 루프 | 듀얼 로케이터 + 앵커 캐시 + 3분류 실패 귀속(제품/드라이버/환경) |
 | **오탐 제어** | 수동 어서션 의존 | 주관적 불만·환각 P0 남발 | **S1–S7 노이즈 제거** + 독립 심사관 상향 잠금 + 2회 재현 |

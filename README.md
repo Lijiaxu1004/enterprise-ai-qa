@@ -4,7 +4,7 @@
 
 # Enterprise AI QA
 
-**Autonomous Persona Testing & Self-Healing Engineering Platform (V1.0)**
+**Autonomous Persona Testing & Self-Healing Agent Platform (V4.0)**
 
 🌐 **English** | [简体中文](./README.zh-CN.md) | [繁體中文](./README.zh-TW.md) | [日本語](./README.ja.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md)
 
@@ -15,9 +15,21 @@
 [![Tests](https://img.shields.io/badge/Tests-74%2F74%20Passing-22c55e?style=flat-square)](#-5-minute-quick-start)
 [![License](https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square)](./LICENSE)
 
-[Quick Start](#-5-minute-quick-start) · [Architecture](#%EF%B8%8F-system-architecture) · [Why Enterprise AI QA](#-why-enterprise-ai-qa) · [GitOps Protocol](#-github-gitops-protocol) · [Design Specs](./docs/README.md)
+[Quick Start](#-5-minute-quick-start) · [What's New (V2–V4)](#-whats-new-v20--v40) · [Architecture](#%EF%B8%8F-system-architecture) · [Changelog](./CHANGELOG.md) · [Design Specs](./docs/README.md)
 
 </div>
+
+---
+
+## 🚀 What's New (V2.0 – V4.0)
+
+| Version | Key Capabilities Added |
+| :--- | :--- |
+| **V4.0** | **Autonomous Agent Architecture**: `ReActAgentLoop` + `ToolRegistry` (strict L1/L2/L3 permission isolation), repo-investigating `ReActCodingAgentAdapter` (`list_repo_files` / `search_repo_code` / `read_repo_file`), persistent `ProjectMemoryStore` (`site_knowledge.json` + `episodic_cases.jsonl`), `AgentSwarmCoordinator` dynamic handoffs, and `/workbench` `waiting_human` pause/resume for CAPTCHAs. |
+| **V3.0** | **Full-Site Crawler & One-Click Loop**: Automatic same-origin & SPA hash-route discovery (`discoverRoutes`), `sessionStorage` + `storageState` SPA login penetration, Chinese UI label/suffix fuzzy resolution, DeepSeek fallback for unreachable vision endpoints, and View 2 route coverage checklist. |
+| **V2.x** | **Multimodal Vision, CLI Self-Healing & Web Workbench**: Real PNG screenshot auditing in Critic & S4 Judge (`v2.0`), zero-login `/workbench` live test console (`v2.1`), `ai-qa fix <repo-dir>` L2/L3 CLI loop (`v2.2`), and inline View 3 defect self-healing (`v2.3`). |
+
+See [CHANGELOG.md](./CHANGELOG.md) for the full release history.
 
 ---
 
@@ -36,7 +48,7 @@ Unlike brittle record-and-replay scripts or naive AI testing demos that peek at 
 
 ## 🆚 Why Enterprise AI QA?
 
-| Capability | Traditional E2E Scripts | Naive AI Test Demos | **Enterprise AI QA (V1.0)** |
+| Capability | Traditional E2E Scripts | Naive AI Test Demos | **Enterprise AI QA (V4.0)** |
 | :--- | :--- | :--- | :--- |
 | **Maintenance** | Fragile selectors break every UI change | Prompt drift & flaky loops | Dual locators + anchor cache + 3-way failure attribution (product/driver/env) |
 | **False Positives** | Manual assertions only | Hallucinated P0s & subjective noise | **S1–S7 Denoise** + Independent Judge anti-upgrade lock + 2x replay |

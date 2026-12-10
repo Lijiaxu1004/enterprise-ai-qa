@@ -4,7 +4,7 @@
 
 # Enterprise AI QA
 
-**企业级 AI 拟人化自主测试与自我修复闭环平台（V1.0）**
+**企业级 AI 拟人化自主测试与自我修复 Agent 平台（V4.0）**
 
 🌐 [English](./README.md) | **简体中文** | [繁體中文](./README.zh-TW.md) | [日本語](./README.ja.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md)
 
@@ -15,9 +15,21 @@
 [![Tests](https://img.shields.io/badge/Tests-74%2F74%20Passing-22c55e?style=flat-square)](#-5-分钟快速开始)
 [![License](https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square)](./LICENSE)
 
-[快速开始](#-5-分钟快速开始) · [架构设计](#%EF%B8%8F-系统架构全景) · [核心对比](#-为什么选择-enterprise-ai-qa) · [GitOps 指令](#-github-gitops-交互协议) · [设计规格库](./docs/README.md)
+[快速开始](#-5-分钟快速开始) · [版本演进 (V2–V4)](#-v20--v40-核心演进与优化) · [架构设计](#%EF%B8%8F-系统架构全景) · [更新日志](./CHANGELOG.md) · [设计规格库](./docs/README.md)
 
 </div>
+
+---
+
+## 🚀 V2.0 – V4.0 核心演进与优化
+
+| 版本 | 核心新增与优化内容 |
+| :--- | :--- |
+| **V4.0** | **自主 Agent 架构升级**：新增 `ReActAgentLoop` 与 `ToolRegistry`（L1/L2/L3 物理工具权限隔离）、自主代码侦探 `ReActCodingAgentAdapter`（`search_repo_code` / `read_repo_file` 告别 14KB 截断盲猜）、项目级长期记忆体 `ProjectMemoryStore`（站点路由图谱 + 历史缺陷/修复经验召回）、`AgentSwarmCoordinator` 动态专家协同与 `/workbench` `waiting_human` 验证码人工接管断点恢复。 |
+| **V3.0** | **全站路由巡检与一键闭环**：新增全站与 Hash 路由自动发现（`discoverRoutes`）、Vue/SPA `sessionStorage` 登录穿透、无标注输入框与中文控件后缀模糊定位、不可达视觉模型自动回退 `deepseek-chat`，以及视图 2「全站页面覆盖清单」。 |
+| **V2.x** | **真视觉多模态、CLI 自愈与可视化工作台**：Critic 与 S4 独立裁判真视觉截图审校（`v2.0`）、免登录 `/workbench` 测试台（`v2.1`）、`ai-qa fix` 本地 L2/L3 自愈 CLI（`v2.2`），以及视图 3 内嵌缺陷自愈面板（`v2.3`）。 |
+
+完整迭代记录请见 [CHANGELOG.md](./CHANGELOG.md)。
 
 ---
 
@@ -36,7 +48,7 @@
 
 ## 🆚 为什么选择 Enterprise AI QA？
 
-| 维度 | 传统 E2E 自动化脚本 | 常见 AI 测试 Demo | **Enterprise AI QA (V1.0)** |
+| 维度 | 传统 E2E 自动化脚本 | 常见 AI 测试 Demo | **Enterprise AI QA (V4.0)** |
 | :--- | :--- | :--- | :--- |
 | **维护成本** | 页面一改定位器大面积失效 | 提示词漂移、偶发死循环 | 双定位器 + 锚点缓存 + 失败归因三分类（产品/驱动/环境） |
 | **误报控制** | 依赖人工手写断言 | 满屏主观吐槽与幻觉 P0 | **S1–S7 去噪** + 独立裁判防升级锁 + 二次确定性复现 |

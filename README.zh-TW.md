@@ -8,16 +8,28 @@
 
 🌐 [English](./README.md) | [简体中文](./README.zh-CN.md) | **繁體中文** | [日本語](./README.ja.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md)
 
-[![Release](https://img.shields.io/badge/release-v1.0.0-10b981?style=flat-square)](https://github.com/Lijiaxu1004/enterprise-ai-qa/releases/tag/v1.0.0)
+[![Release](https://img.shields.io/badge/release-v4.0.0-10b981?style=flat-square)](https://github.com/Lijiaxu1004/enterprise-ai-qa/releases/tag/v4.0.0)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7%20Strict-3178c6?style=flat-square&logo=typescript&logoColor=white)](./tsconfig.base.json)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D20-339933?style=flat-square&logo=node.js&logoColor=white)](./package.json)
 [![Docker](https://img.shields.io/badge/Docker-GHCR%20Ready-2496ed?style=flat-square&logo=docker&logoColor=white)](./deploy/docker-compose.platform.yml)
-[![Tests](https://img.shields.io/badge/Tests-48%2F48%20Passing-22c55e?style=flat-square)](#-5-分鐘快速開始)
+[![Tests](https://img.shields.io/badge/Tests-74%2F74%20Passing-22c55e?style=flat-square)](#-5-分鐘快速開始)
 [![License](https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square)](./LICENSE)
 
 [快速開始](#-5-分鐘快速開始) · [系統架構](#%EF%B8%8F-系統架構全景) · [核心對比](#-為什麼選擇-enterprise-ai-qa) · [GitOps 指令](#-github-gitops-互動協議) · [設計規格庫](./docs/README.md)
 
 </div>
+
+---
+
+## 🚀 V2.0 – V4.0 核心演進與優化
+
+| 版本 | 核心新增與優化內容 |
+| :--- | :--- |
+| **V4.0** | **自主 Agent 架構升級**：新增 `ReActAgentLoop` 與 `ToolRegistry`（L1/L2/L3 物理工具權限隔離）、自主程式碼偵探 `ReActCodingAgentAdapter`、專案級長期記憶體 `ProjectMemoryStore`、`AgentSwarmCoordinator` 動態專家協同與 `/workbench` `waiting_human` 驗證碼人工接管斷點恢復。 |
+| **V3.0** | **全站路由巡檢與一鍵閉環**：新增全站與 Hash 路由自動發現（`discoverRoutes`）、Vue/SPA `sessionStorage` 登入穿透、中文控制項後綴模糊定位與視圖 2「全站頁面覆蓋清單」。 |
+| **V2.x** | **真視覺多模態、CLI 自癒與視覺化工作台**：Critic 與 S4 獨立裁判截圖審校（`v2.0`）、免登入 `/workbench` 測試台（`v2.1`）、`ai-qa fix` 本地自癒 CLI（`v2.2`）與視圖 3 缺陷自癒面板（`v2.3`）。 |
+
+完整版本記錄請參閱 [CHANGELOG.md](./CHANGELOG.md)。
 
 ---
 
@@ -36,7 +48,7 @@
 
 ## 🆚 為什麼選擇 Enterprise AI QA？
 
-| 面向 | 傳統 E2E 自動化腳本 | 常見 AI 測試 Demo | **Enterprise AI QA (V1.0)** |
+| 面向 | 傳統 E2E 自動化腳本 | 常見 AI 測試 Demo | **Enterprise AI QA (V4.0)** |
 | :--- | :--- | :--- | :--- |
 | **維護成本** | 介面微調即大面積失效 | 提示詞不穩、偶發卡死 | 雙定位器 + 錨點快取 + 三類失敗歸因（產品/驅動/環境） |
 | **誤報控制** | 仰賴人工手寫斷言 | 充滿主觀吐槽與幻覺 P0 | **S1–S7 去噪** + 獨立裁判防升級鎖 + 二次重現 |

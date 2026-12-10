@@ -8,16 +8,28 @@
 
 🌐 [English](./README.md) | [简体中文](./README.zh-CN.md) | [繁體中文](./README.zh-TW.md) | **日本語** | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | [Deutsch](./README.de.md)
 
-[![Release](https://img.shields.io/badge/release-v1.0.0-10b981?style=flat-square)](https://github.com/Lijiaxu1004/enterprise-ai-qa/releases/tag/v1.0.0)
+[![Release](https://img.shields.io/badge/release-v4.0.0-10b981?style=flat-square)](https://github.com/Lijiaxu1004/enterprise-ai-qa/releases/tag/v4.0.0)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7%20Strict-3178c6?style=flat-square&logo=typescript&logoColor=white)](./tsconfig.base.json)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D20-339933?style=flat-square&logo=node.js&logoColor=white)](./package.json)
 [![Docker](https://img.shields.io/badge/Docker-GHCR%20Ready-2496ed?style=flat-square&logo=docker&logoColor=white)](./deploy/docker-compose.platform.yml)
-[![Tests](https://img.shields.io/badge/Tests-48%2F48%20Passing-22c55e?style=flat-square)](#-5-分クイックスタート)
+[![Tests](https://img.shields.io/badge/Tests-74%2F74%20Passing-22c55e?style=flat-square)](#-5-分クイックスタート)
 [![License](https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square)](./LICENSE)
 
 [クイックスタート](#-5-分クイックスタート) · [アーキテクチャ](#%EF%B8%8F-システムアーキテクチャ) · [比較表](#-なぜ-enterprise-ai-qa-なのか) · [GitOps コマンド](#-github-gitops-プロトコル) · [設計仕様書](./docs/README.md)
 
 </div>
+
+---
+
+## 🚀 V2.0 – V4.0 主な進化と新機能
+
+| バージョン | 主な追加・改善内容 |
+| :--- | :--- |
+| **V4.0** | **自律 Agent アーキテクチャ**：`ReActAgentLoop` & `ToolRegistry`（L1/L2/L3 物理ツール権限分離）、コード調査型 `ReActCodingAgentAdapter`、永続プロジェクト記憶 `ProjectMemoryStore`、`AgentSwarmCoordinator` 専門家ハンドオフ、`/workbench` の `waiting_human` 一時停止・再開に対応。 |
+| **V3.0** | **全サイト自動巡回＆ワンクリック閉ループ**：`discoverRoutes` 自動ルート発見、SPA `sessionStorage` ログイン透過、曖昧ロケータ改善、View 2 ページカバレッジ一覧を追加。 |
+| **V2.x** | **マルチモーダル視覚監査・CLI自己修復・Webワークベンチ**：画像ベース Critic/Judge（`v2.0`）、ログイン不要 `/workbench`（`v2.1`）、`ai-qa fix` CLI（`v2.2`）、View 3 インライン修復パネル（`v2.3`）。 |
+
+詳細は [CHANGELOG.md](./CHANGELOG.md) をご覧ください。
 
 ---
 
@@ -36,7 +48,7 @@
 
 ## 🆚 なぜ Enterprise AI QA なのか？
 
-| 観点 | 従来の E2E スクリプト | 一般的な AI テストデモ | **Enterprise AI QA (V1.0)** |
+| 観点 | 従来の E2E スクリプト | 一般的な AI テストデモ | **Enterprise AI QA (V4.0)** |
 | :--- | :--- | :--- | :--- |
 | **保守性** | UI 変更ごとにロケータ崩壊 | プロンプト揺らぎ・無限ループ | デュアルロケータ＋アンカーキャッシュ＋3 分類障害帰属（製品/ドライバ/環境） |
 | **誤検知抑制** | 手動アサーション依存 | 主観的ノイズや幻覚 P0 | **S1–S7 ノイズ除去**＋独立ジャッジ昇格ロック＋2 回決定論的リプレイ |

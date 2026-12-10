@@ -4,20 +4,32 @@
 
 # Enterprise AI QA
 
-**Autonome KI-Persona-Test- & Self-Healing-Engineering-Plattform für Unternehmen (V1.0)**
+**Autonome KI-Persona-Test- & Self-Healing-Engineering-Plattform für Unternehmen (V4.0)**
 
 🌐 [English](./README.md) | [简体中文](./README.zh-CN.md) | [繁體中文](./README.zh-TW.md) | [日本語](./README.ja.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | [Français](./README.fr.md) | **Deutsch**
 
-[![Release](https://img.shields.io/badge/release-v1.0.0-10b981?style=flat-square)](https://github.com/Lijiaxu1004/enterprise-ai-qa/releases/tag/v1.0.0)
+[![Release](https://img.shields.io/badge/release-v4.0.0-10b981?style=flat-square)](https://github.com/Lijiaxu1004/enterprise-ai-qa/releases/tag/v4.0.0)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7%20Strict-3178c6?style=flat-square&logo=typescript&logoColor=white)](./tsconfig.base.json)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D20-339933?style=flat-square&logo=node.js&logoColor=white)](./package.json)
 [![Docker](https://img.shields.io/badge/Docker-GHCR%20Ready-2496ed?style=flat-square&logo=docker&logoColor=white)](./deploy/docker-compose.platform.yml)
-[![Tests](https://img.shields.io/badge/Tests-48%2F48%20Passing-22c55e?style=flat-square)](#-5-minuten-schnellstart)
+[![Tests](https://img.shields.io/badge/Tests-74%2F74%20Passing-22c55e?style=flat-square)](#-5-minuten-schnellstart)
 [![License](https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square)](./LICENSE)
 
 [Schnellstart](#-5-minuten-schnellstart) · [Architektur](#%EF%B8%8F-systemarchitektur) · [Vergleich](#-warum-enterprise-ai-qa) · [GitOps-Protokoll](#-github-gitops-protokoll) · [Spezifikationen](./docs/README.md)
 
 </div>
+
+---
+
+## 🚀 Neuheiten (V2.0 – V4.0)
+
+| Version | Wichtigste Erweiterungen |
+| :--- | :--- |
+| **V4.0** | **Autonome Agent-Architektur**: `ReActAgentLoop` + `ToolRegistry` (L1/L2/L3-Tool-Isolation), `ReActCodingAgentAdapter` für tiefe Code-Analyse, persistentes `ProjectMemoryStore`, dynamische `AgentSwarmCoordinator`-Handoffs und `waiting_human` Pause/Resume in `/workbench`. |
+| **V3.0** | **Vollständiger Site-Crawler & 1-Klick-Loop**: `discoverRoutes`-Erkennung, SPA-`sessionStorage`-Login, fehlertolerante Selektoren und Seitenabdeckungsliste in Ansicht 2. |
+| **V2.x** | **Multimodale Vision, CLI-`fix` & Web-Workbench**: Screenshot-Audit (`v2.0`), `/workbench`-Konsole (`v2.1`), `ai-qa fix` (`v2.2`) und Self-Healing-Panel in Ansicht 3 (`v2.3`). |
+
+Vollständige Versionshistorie siehe [CHANGELOG.md](./CHANGELOG.md).
 
 ---
 
@@ -36,7 +48,7 @@ Im Gegensatz zu anfälligen E2E-Skripten oder naiven KI-Demos, die Quellcode ein
 
 ## 🆚 Warum Enterprise AI QA?
 
-| Kriterium | Klassische E2E-Skripte | Naive KI-Test-Demos | **Enterprise AI QA (V1.0)** |
+| Kriterium | Klassische E2E-Skripte | Naive KI-Test-Demos | **Enterprise AI QA (V4.0)** |
 | :--- | :--- | :--- | :--- |
 | **Wartung** | Selektoren brechen bei jedem UI-Update | Instabile Prompts & Endlosschleifen | Dual-Locators + Anker-Cache + 3-Wege-Fehlerzuordnung |
 | **Fehlalarme** | Nur manuelle Assertions | Halluzinierte P0s & subjektives Rauschen | **S1–S7 Denoise** + Independent Judge + 2x Replay |

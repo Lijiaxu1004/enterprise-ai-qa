@@ -4,20 +4,32 @@
 
 # Enterprise AI QA
 
-**Plateforme d'Assurance Qualité Autonome par Personas IA & Auto-Réparation (V1.0)**
+**Plateforme d'Assurance Qualité Autonome par Personas IA & Auto-Réparation (V4.0)**
 
 🌐 [English](./README.md) | [简体中文](./README.zh-CN.md) | [繁體中文](./README.zh-TW.md) | [日本語](./README.ja.md) | [한국어](./README.ko.md) | [Español](./README.es.md) | **Français** | [Deutsch](./README.de.md)
 
-[![Release](https://img.shields.io/badge/release-v1.0.0-10b981?style=flat-square)](https://github.com/Lijiaxu1004/enterprise-ai-qa/releases/tag/v1.0.0)
+[![Release](https://img.shields.io/badge/release-v4.0.0-10b981?style=flat-square)](https://github.com/Lijiaxu1004/enterprise-ai-qa/releases/tag/v4.0.0)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7%20Strict-3178c6?style=flat-square&logo=typescript&logoColor=white)](./tsconfig.base.json)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D20-339933?style=flat-square&logo=node.js&logoColor=white)](./package.json)
 [![Docker](https://img.shields.io/badge/Docker-GHCR%20Ready-2496ed?style=flat-square&logo=docker&logoColor=white)](./deploy/docker-compose.platform.yml)
-[![Tests](https://img.shields.io/badge/Tests-48%2F48%20Passing-22c55e?style=flat-square)](#-démarrage-rapide-en-5-minutes)
+[![Tests](https://img.shields.io/badge/Tests-74%2F74%20Passing-22c55e?style=flat-square)](#-démarrage-rapide-en-5-minutes)
 [![License](https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square)](./LICENSE)
 
 [Démarrage Rapide](#-démarrage-rapide-en-5-minutes) · [Architecture](#%EF%B8%8F-architecture-du-système) · [Comparatif](#-pourquoi-enterprise-ai-qa-) · [Protocole GitOps](#-protocole-github-gitops) · [Spécifications](./docs/README.md)
 
 </div>
+
+---
+
+## 🚀 Nouveautés (V2.0 – V4.0)
+
+| Version | Principales évolutions |
+| :--- | :--- |
+| **V4.0** | **Architecture Agent Autonome** : `ReActAgentLoop` + `ToolRegistry` (isolation L1/L2/L3), `ReActCodingAgentAdapter` d'investigation multi-fichiers, mémoire persistante `ProjectMemoryStore`, handoffs `AgentSwarmCoordinator` et reprise humaine `waiting_human` dans `/workbench`. |
+| **V3.0** | **Exploration multi-pages & boucle en un clic** : découverte `discoverRoutes`, connexion SPA `sessionStorage`, sélecteurs tolérants et liste de couverture dans la Vue 2. |
+| **V2.x** | **Vision multimodale, CLI `fix` & Workbench Web** : audit visuel Critic/Judge (`v2.0`), console `/workbench` sans connexion (`v2.1`), `ai-qa fix` (`v2.2`) et panneau d'auto-réparation dans la Vue 3 (`v2.3`). |
+
+Voir [CHANGELOG.md](./CHANGELOG.md) pour l'historique complet.
 
 ---
 
@@ -36,7 +48,7 @@ Contrairement aux scripts E2E fragiles ou aux prototypes IA qui consultent le co
 
 ## 🆚 Pourquoi Enterprise AI QA ?
 
-| Critère | Scripts E2E Classiques | Démos IA Naïves | **Enterprise AI QA (V1.0)** |
+| Critère | Scripts E2E Classiques | Démos IA Naïves | **Enterprise AI QA (V4.0)** |
 | :--- | :--- | :--- | :--- |
 | **Maintenance** | Sélecteurs cassés à chaque refonte UI | Prompts instables et boucles | Double sélecteur + cache d'ancres + attribution en 3 classes |
 | **Faux Positifs** | Assertions manuelles uniquement | P0 hallucinés et bruit subjectif | **Pipeline S1–S7** + Juge Indépendant + rejeu 2x |

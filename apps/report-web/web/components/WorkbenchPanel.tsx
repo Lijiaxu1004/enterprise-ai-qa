@@ -172,9 +172,20 @@ export function WorkbenchPanel({ onRunCompleted }: WorkbenchPanelProps) {
 
         {caps && (
           <div style={{ fontSize: 12, color: "#475569", marginBottom: 14, padding: "8px 10px", background: "#f8fafc", borderRadius: 6, border: "1px solid #e2e8f0" }}>
-            浏览器：{caps.browserAvailable ? "✅ Headless Chrome 就绪" : "❌ 未检测到浏览器"} ｜ 模型路由：
-            <strong>{caps.llmProvider}/{caps.llmModel}</strong> ｜ 真视觉审校：
-            {caps.visionEnabled ? "✅ 已启用" : "纯文本模式"}
+            <div>
+              浏览器：{caps.browserAvailable ? "✅ Headless Chrome 就绪" : "❌ 未检测到浏览器"} ｜ 模型路由：
+              <strong>{caps.llmProvider}/{caps.llmModel}</strong> ｜ 真视觉审校：
+              {caps.visionEnabled ? "✅ 已启用" : "纯文本模式"}
+            </div>
+            <div style={{ marginTop: 6, paddingTop: 6, borderTop: "1px dashed #cbd5e1", color: "#0f766e" }}>
+              🤖 <strong>V4.0 自主 Agent 引擎</strong>：
+              {caps.agentEngine?.goalStack ? "✅ GoalStack 目标堆栈" : ""} ｜{" "}
+              {caps.agentEngine?.siteCoverage ? "✅ SiteCoverage 全站覆盖" : ""} ｜{" "}
+              {caps.agentEngine?.projectMemory
+                ? `✅ ProjectMemoryStore 跨轮记忆（已沉淀 ${caps.memoryProjects?.length ?? 0} 个项目）`
+                : ""}{" "}
+              ｜ {caps.agentEngine?.reactFixer ? "✅ ReAct 工具链自愈" : ""}
+            </div>
           </div>
         )}
 

@@ -130,8 +130,8 @@ export function DefectFixPanel({
                     value={mode}
                     onChange={(e) => setMode(e.target.value as "L2" | "L3")}
                   >
-                    <option value="L2">L2 只读根因诊断（零文件写入）</option>
-                    <option value="L3">L3 隔离分支自动修复 + Verify + ScopeGuard</option>
+                    <option value="L2">L2 只读根因诊断（V4.0 ReAct 工具链，零写入）</option>
+                    <option value="L3">L3 隔离分支 ReAct 自主修复 + Verify + ScopeGuard</option>
                   </select>
                 </div>
               </div>

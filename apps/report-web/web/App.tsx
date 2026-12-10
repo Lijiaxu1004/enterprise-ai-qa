@@ -75,7 +75,7 @@ export function App() {
       <div className="shell">
         <header className="topbar">
           <div>
-            <div style={{ fontSize: 12, color: "#475569" }}>Enterprise AI QA · V2.1</div>
+            <div style={{ fontSize: 12, color: "#475569" }}>Enterprise AI QA · V4.0 Autonomous Agent</div>
             <h1 style={{ margin: "4px 0 0", fontSize: 22 }}>AI QA 本地可视化测试台</h1>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>

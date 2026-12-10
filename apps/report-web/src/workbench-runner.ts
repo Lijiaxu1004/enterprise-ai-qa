@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { accessSync, constants, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { accessSync, constants, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -133,6 +133,7 @@ export interface WorkbenchJobRecord {
 }
 
 export interface WorkbenchCapabilities {
+  version: string;
   writable: boolean;
   readOnlyReason?: string | undefined;
   browserAvailable: boolean;
@@ -140,6 +141,13 @@ export interface WorkbenchCapabilities {
   llmProvider: string;
   llmModel: string;
   visionEnabled: boolean;
+  agentEngine: {
+    goalStack: boolean;
+    siteCoverage: boolean;
+    projectMemory: boolean;
+    reactFixer: boolean;
+  };
+  memoryProjects: string[];
   personas: Array<{ id: string; displayName: string; summary: string }>;
 }
 
@@ -329,7 +337,15 @@ export class WorkbenchCoordinator {
       { id: "privilege-prober", displayName: "越权试探者", summary: "匿名访问拦截、越权接口与敏感信息排查" }
     ];
 
+    const memoryDir = resolve(this.artifactsRoot, "memory");
+    const memoryProjects = existsSync(memoryDir)
+      ? readdirSync(memoryDir)
+          .filter((f) => f.endsWith(".json"))
+          .map((f) => f.replace(/\.json$/, ""))
+      : [];
+
     return {
+      version: "4.0.0",
       writable: writeState.writable,
       ...(writeState.reason ? { readOnlyReason: writeState.reason } : {}),
       browserAvailable: Boolean(browserPath),
@@ -337,6 +353,13 @@ export class WorkbenchCoordinator {
       llmProvider: routing.reasoning.primary.provider,
       llmModel: routing.reasoning.primary.model,
       visionEnabled: isVisionCapableTarget(routing.reasoning.primary),
+      agentEngine: {
+        goalStack: true,
+        siteCoverage: true,
+        projectMemory: true,
+        reactFixer: true
+      },
+      memoryProjects,
       personas
     };
   }

@@ -26,6 +26,8 @@ export function WorkbenchPanel({ onRunCompleted }: WorkbenchPanelProps) {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [activeJob, setActiveJob] = useState<WorkbenchJobRecord | null>(null);
+  const [humanNote, setHumanNote] = useState("");
+  const [resuming, setResuming] = useState(false);
 
   useEffect(() => {
     fetch("/api/workbench/capabilities")
@@ -51,7 +53,29 @@ export function WorkbenchPanel({ onRunCompleted }: WorkbenchPanelProps) {
         })
         .catch(() => {});
     }, 800);
-    return () => window.clearInterval(timer);
+    const handleResumeHuman = async (action: "continue" | "retry_login") => {
+    if (!activeJob) return;
+    setResuming(true);
+    try {
+      const resp = await fetch(
+        `/api/workbench/jobs/${encodeURIComponent(activeJob.jobId)}/resume`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ action, note: humanNote.trim() || undefined })
+        }
+      );
+      if (resp.ok) {
+        const updated = (await resp.json()) as WorkbenchJobRecord;
+        setActiveJob(updated);
+        setHumanNote("");
+      }
+    } finally {
+      setResuming(false);
+    }
+  };
+
+  return () => window.clearInterval(timer);
   }, [activeJob?.jobId, activeJob?.status]);
 
   const togglePersona = (id: string) => {
@@ -103,6 +127,28 @@ export function WorkbenchPanel({ onRunCompleted }: WorkbenchPanelProps) {
       setSubmitError(err instanceof Error ? err.message : "启动失败");
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleResumeHuman = async (action: "continue" | "retry_login") => {
+    if (!activeJob) return;
+    setResuming(true);
+    try {
+      const resp = await fetch(
+        `/api/workbench/jobs/${encodeURIComponent(activeJob.jobId)}/resume`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ action, note: humanNote.trim() || undefined })
+        }
+      );
+      if (resp.ok) {
+        const updated = (await resp.json()) as WorkbenchJobRecord;
+        setActiveJob(updated);
+        setHumanNote("");
+      }
+    } finally {
+      setResuming(false);
     }
   };
 
@@ -187,7 +233,29 @@ export function WorkbenchPanel({ onRunCompleted }: WorkbenchPanelProps) {
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
               {(caps?.personas ?? []).map((p) => {
                 const active = selectedPersonas.includes(p.id);
-                return (
+                const handleResumeHuman = async (action: "continue" | "retry_login") => {
+    if (!activeJob) return;
+    setResuming(true);
+    try {
+      const resp = await fetch(
+        `/api/workbench/jobs/${encodeURIComponent(activeJob.jobId)}/resume`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ action, note: humanNote.trim() || undefined })
+        }
+      );
+      if (resp.ok) {
+        const updated = (await resp.json()) as WorkbenchJobRecord;
+        setActiveJob(updated);
+        setHumanNote("");
+      }
+    } finally {
+      setResuming(false);
+    }
+  };
+
+  return (
                   <button
                     key={p.id}
                     type="button"
@@ -343,7 +411,9 @@ export function WorkbenchPanel({ onRunCompleted }: WorkbenchPanelProps) {
                 ? "✅ 已完成"
                 : activeJob.status === "failed"
                   ? "❌ 失败"
-                  : "⏳ 执行中"}
+                  : activeJob.status === "waiting_human"
+                    ? "🙋 等待人工接管"
+                    : "⏳ 执行中"}
             </span>
           )}
         </div>
@@ -363,6 +433,35 @@ export function WorkbenchPanel({ onRunCompleted }: WorkbenchPanelProps) {
                 </div>
               )}
             </div>
+
+            {activeJob.status === "waiting_human" && activeJob.humanCheckpoint && (
+              <div className="alert-warn" style={{ marginBottom: 12 }}>
+                <div style={{ fontWeight: 600 }}>
+                  🙋 人机协同断点（{activeJob.humanCheckpoint.reason}）
+                </div>
+                <div style={{ fontSize: 13, marginTop: 4 }}>
+                  {activeJob.humanCheckpoint.question}
+                </div>
+                <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+                  <input
+                    className="wb-input"
+                    style={{ flex: 1, minWidth: 180, margin: 0 }}
+                    type="text"
+                    placeholder="可选备注（如：已完成滑块验证）"
+                    value={humanNote}
+                    onChange={(e) => setHumanNote(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="tab-btn active"
+                    disabled={resuming}
+                    onClick={() => handleResumeHuman("continue")}
+                  >
+                    {resuming ? "恢复中..." : "继续执行 →"}
+                  </button>
+                </div>
+              </div>
+            )}
 
             <pre className="wb-terminal">{activeJob.logs.join("\n")}</pre>
 

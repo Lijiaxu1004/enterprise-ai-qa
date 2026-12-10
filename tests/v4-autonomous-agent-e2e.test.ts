@@ -11,7 +11,9 @@ import {
   LocalScopedToolboxRunner,
   ReActCodingAgentAdapter
 } from "@ai-qa/fixer-agent";
+import { launchHeadlessBrowser } from "@ai-qa/drivers";
 import {
+  AgentSwarmCoordinator,
   GatewayBudgetExceededError,
   type ModelGatewayClient,
   ProjectMemoryStore,
@@ -522,4 +524,195 @@ describe("V4.0 Autonomous ReAct Agent & Repo-Investigating Fixer E2E", () => {
       await new Promise<void>((r) => srv.close(() => r()));
     }
   }, 45_000);
+
+  it("coordinates specialist handoffs dynamically and enforces L1 permission boundaries", async () => {
+    const securityCalls: string[] = [];
+    const repoCalls: string[] = [];
+    let turn = 0;
+    const coordGw: ModelGatewayClient = {
+      async complete() {
+        turn += 1;
+        if (turn === 1) {
+          return {
+            text: JSON.stringify({
+              thought: "Check privilege boundary on /admin",
+              action: "tool_call",
+              tool_name: "handoff_to_security_agent",
+              tool_args: { route: "/admin", hypothesis: "IDOR without role check" }
+            }),
+            usage: { inputTokens: 20, outputTokens: 20 },
+            costUsd: 0.001,
+            latencyMs: 1,
+            model: "mock",
+            provider: "mock",
+            usedFallback: false
+          };
+        }
+        if (turn === 2) {
+          return {
+            text: JSON.stringify({
+              thought: "Investigate backend controller for /admin",
+              action: "tool_call",
+              tool_name: "handoff_to_repo_investigator",
+              tool_args: { route: "/admin", errorSignal: "200 OK for anonymous user" }
+            }),
+            usage: { inputTokens: 20, outputTokens: 20 },
+            costUsd: 0.001,
+            latencyMs: 1,
+            model: "mock",
+            provider: "mock",
+            usedFallback: false
+          };
+        }
+        return {
+          text: JSON.stringify({
+            thought: "Synthesize findings",
+            action: "final",
+            final_output: {
+              summary: "Security and repo investigators confirmed missing auth middleware on /admin",
+              specialist_reports: [
+                { specialist: "security_prober", outcome: "vulnerable" },
+                { specialist: "repo_investigator", outcome: "src/routes/admin.ts" }
+              ],
+              recommended_next_mode: "L3"
+            }
+          }),
+          usage: { inputTokens: 20, outputTokens: 20 },
+          costUsd: 0.001,
+          latencyMs: 1,
+          model: "mock",
+          provider: "mock",
+          usedFallback: false
+        };
+      },
+      async embed() {
+        return {
+          vectors: [],
+          model: "mock",
+          provider: "mock",
+          usage: { inputTokens: 0, outputTokens: 0 },
+          costUsd: 0,
+          latencyMs: 1
+        };
+      }
+    };
+
+    const coordinator = new AgentSwarmCoordinator(coordGw, {
+      runSecurityProbe: async ({ route }) => {
+        securityCalls.push(route);
+        return { vulnerable: true, summary: "Anonymous GET /admin returned 200" };
+      },
+      runRepoInvestigator: async ({ route }) => {
+        repoCalls.push(route);
+        return { rootCause: "Missing authGuard", suspectFiles: ["src/routes/admin.ts"] };
+      }
+    });
+
+    const l2Res = await coordinator.coordinate({
+      mode: "L2",
+      objective: "Audit /admin access control"
+    });
+    expect(l2Res.stopReason).toBe("final");
+    expect(securityCalls).toEqual(["/admin"]);
+    expect(repoCalls).toEqual(["/admin"]);
+    expect(l2Res.decision?.recommended_next_mode).toBe("L3");
+
+    // In L1 mode, calling L2 repo investigator must throw ToolPermissionDeniedError
+    const l1Reg = coordinator.buildRegistry();
+    await expect(
+      l1Reg.invoke("L1", "handoff_to_repo_investigator", {
+        route: "/admin",
+        errorSignal: "err"
+      })
+    ).rejects.toBeInstanceOf(ToolPermissionDeniedError);
+
+    // Human-in-the-loop pause via request_human_intervention
+    const pauseGw: ModelGatewayClient = {
+      async complete() {
+        return {
+          text: JSON.stringify({
+            thought: "Encountered CAPTCHA",
+            action: "tool_call",
+            tool_name: "request_human_intervention",
+            tool_args: {
+              reason: "CAPTCHA_DETECTED",
+              question: "Please solve the slider CAPTCHA"
+            }
+          }),
+          usage: { inputTokens: 10, outputTokens: 10 },
+          costUsd: 0.001,
+          latencyMs: 1,
+          model: "mock",
+          provider: "mock",
+          usedFallback: false
+        };
+      },
+      async embed() {
+        return {
+          vectors: [],
+          model: "mock",
+          provider: "mock",
+          usage: { inputTokens: 0, outputTokens: 0 },
+          costUsd: 0,
+          latencyMs: 1
+        };
+      }
+    };
+    const pauseRes = await new AgentSwarmCoordinator(pauseGw).coordinate({
+      mode: "L1",
+      objective: "Login"
+    });
+    expect(pauseRes.stopReason).toBe("waiting_human");
+    expect(pauseRes.pausedForHuman?.reason).toBe("CAPTCHA_DETECTED");
+  });
+
+  it("pauses on CAPTCHA in workbench UI (waiting_human), blocks resume in readOnly mode, and resumes on human click", async () => {
+    const artifactsRoot = createTempDir("v4-hitl-art-");
+    const roApp = await buildReportWebServer({ artifactsRoot, readOnly: true });
+    const roResume = await roApp.inject({
+      method: "POST",
+      url: "/api/workbench/jobs/job_any/resume",
+      payload: { action: "continue" }
+    });
+    expect(roResume.statusCode).toBe(403);
+    await roApp.close();
+
+    const targetServer = createServer((_req, res) => {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end("<html><body><h2>登录</h2><p>请先完成滑块验证码</p><button>继续</button></body></html>");
+    });
+    await new Promise<void>((r) => targetServer.listen(0, "127.0.0.1", () => r()));
+    const targetPort = (targetServer.address() as { port: number }).port;
+
+    const webApp = await buildReportWebServer({ artifactsRoot, readOnly: false });
+    await webApp.listen({ host: "127.0.0.1", port: 0 });
+    const webPort = (webApp.server.address() as { port: number }).port;
+    const baseUrl = `http://127.0.0.1:${webPort}`;
+
+    const browser = await launchHeadlessBrowser();
+    try {
+      const page = await browser.newPage();
+      await page.goto(`${baseUrl}/workbench`, { waitUntil: "networkidle" });
+      await page.locator('input[type="url"]').fill(`http://127.0.0.1:${targetPort}/`);
+      await page.locator('input[type="number"]').first().fill("1");
+      await page.getByPlaceholder("admin").fill("tester");
+      await page.locator('input[type="password"]').fill("secret");
+      const mockCb = page.getByLabel(/使用本地离线 Mock 模型/);
+      if (!(await mockCb.isChecked())) await mockCb.check();
+      const noviceBtn = page.locator('button.persona-chip:has-text("新手用户")');
+      if (await noviceBtn.count()) await noviceBtn.click();
+
+      await page.locator('button[type="submit"]:has-text("开始自主测试")').click();
+
+      await page.getByText("等待人工接管").waitFor({ state: "visible", timeout: 15_000 });
+      await page.getByPlaceholder("可选备注（如：已完成滑块验证）").fill("已完成验证");
+      await page.getByRole("button", { name: /继续执行/ }).click();
+
+      await page.getByText("✅ 已完成").waitFor({ state: "visible", timeout: 20_000 });
+    } finally {
+      await browser.close().catch(() => {});
+      await webApp.close().catch(() => {});
+      await new Promise<void>((r) => targetServer.close(() => r()));
+    }
+  }, 60_000);
 });

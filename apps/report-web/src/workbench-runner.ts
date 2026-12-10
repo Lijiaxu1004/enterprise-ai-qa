@@ -109,7 +109,7 @@ class WorkbenchOfflineMockCodingAgent implements CodingAgentAdapter {
 export interface WorkbenchJobRecord {
   jobId: string;
   runId: string;
-  status: "queued" | "running" | "completed" | "failed";
+  status: "queued" | "running" | "waiting_human" | "completed" | "failed";
   targetUrl: string;
   targetMode: "web" | "h5";
   personas: string[];
@@ -121,6 +121,15 @@ export interface WorkbenchJobRecord {
   findingsCount: number | null;
   spentUsd: number;
   error: string | null;
+  humanCheckpoint?:
+    | {
+        reason: string;
+        question: string;
+        requestedAt: string;
+        resolvedAt?: string | undefined;
+        humanResponse?: string | undefined;
+      }
+    | undefined;
 }
 
 export interface WorkbenchCapabilities {
@@ -184,7 +193,7 @@ async function tryPreLogin(
   username: string,
   password: string,
   storageStatePath: string
-): Promise<{ ok: boolean; reason?: string; postLoginUrl?: string }> {
+): Promise<{ ok: boolean; captchaDetected?: boolean; reason?: string; postLoginUrl?: string }> {
   const browser = await launchHeadlessBrowser();
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
@@ -205,7 +214,11 @@ async function tryPreLogin(
     }
     const text = (await page.locator("body").innerText().catch(() => "")).slice(0, 1200);
     if (/验证码|captcha|滑块|verify.*human|recaptcha|turnstile/i.test(text)) {
-      return { ok: false, reason: "Detected CAPTCHA/anti-bot check; refusing to bypass" };
+      return {
+        ok: false,
+        captchaDetected: true,
+        reason: "Detected CAPTCHA/anti-bot check; refusing to bypass"
+      };
     }
     if ((await passInput.count()) === 0) {
       return { ok: false, reason: "No visible password field found" };
@@ -275,6 +288,10 @@ async function tryPreLogin(
 
 export class WorkbenchCoordinator {
   private readonly jobs = new Map<string, WorkbenchJobRecord>();
+  private readonly pendingHumanResumes = new Map<
+    string,
+    (response: { action?: string | undefined; note?: string | undefined }) => void
+  >();
   private readonly readOnly: boolean;
 
   constructor(
@@ -330,6 +347,58 @@ export class WorkbenchCoordinator {
 
   getJob(jobId: string): WorkbenchJobRecord | undefined {
     return this.jobs.get(jobId);
+  }
+
+  private pauseForHuman(
+    job: WorkbenchJobRecord,
+    reason: string,
+    question: string
+  ): Promise<{ action?: string | undefined; note?: string | undefined }> {
+    job.status = "waiting_human";
+    job.humanCheckpoint = {
+      reason,
+      question,
+      requestedAt: new Date().toISOString()
+    };
+    this.appendLog(job, `[人机协同] 任务已暂停 (${reason})：${question}`);
+    return new Promise((resolveResume) => {
+      this.pendingHumanResumes.set(job.jobId, resolveResume);
+    });
+  }
+
+  resumeJob(jobId: string, rawInput?: unknown): WorkbenchJobRecord {
+    const writeState = this.isArtifactsWritable();
+    if (!writeState.writable) {
+      throw new WorkbenchReadOnlyError(writeState.reason);
+    }
+    const job = this.jobs.get(jobId);
+    if (!job) {
+      throw new Error(`Workbench job not found: ${jobId}`);
+    }
+    if (job.status !== "waiting_human") {
+      throw new Error(`Workbench job "${jobId}" is not waiting for human intervention`);
+    }
+    const body =
+      rawInput && typeof rawInput === "object"
+        ? (rawInput as { action?: unknown; note?: unknown })
+        : {};
+    const action = typeof body.action === "string" ? body.action.trim() : undefined;
+    const note = typeof body.note === "string" ? body.note.trim() : undefined;
+
+    if (job.humanCheckpoint) {
+      job.humanCheckpoint.resolvedAt = new Date().toISOString();
+      job.humanCheckpoint.humanResponse = note || action || "resumed";
+    }
+    job.status = "running";
+    this.appendLog(
+      job,
+      `[人机协同] 收到人工确认（${job.humanCheckpoint?.humanResponse ?? "resumed"}），继续执行任务...`
+    );
+
+    const resolver = this.pendingHumanResumes.get(jobId);
+    this.pendingHumanResumes.delete(jobId);
+    resolver?.({ action, note });
+    return job;
   }
 
   startFixJob(runId: string, rawInput: unknown): WorkbenchJobRecord {
@@ -643,7 +712,17 @@ export class WorkbenchCoordinator {
       if (req.username && req.password) {
         this.appendLog(job, `正在执行预登录 (${req.username})...`);
         const candidate = join(runDir, ".prelogin-state.json");
-        const loginRes = await tryPreLogin(req.url, req.username, req.password, candidate);
+        let loginRes = await tryPreLogin(req.url, req.username, req.password, candidate);
+        if (loginRes.captchaDetected) {
+          const humanReply = await this.pauseForHuman(
+            job,
+            "CAPTCHA_OR_HUMAN_CHECK",
+            "检测到目标登录页存在验证码或人机校验，请在目标站点完成验证或确认继续匿名探索后点击「继续执行」。"
+          );
+          if (humanReply.action === "retry_login") {
+            loginRes = await tryPreLogin(req.url, req.username, req.password, candidate);
+          }
+        }
         if (loginRes.ok) {
           storageStatePath = candidate;
           if (loginRes.postLoginUrl) {

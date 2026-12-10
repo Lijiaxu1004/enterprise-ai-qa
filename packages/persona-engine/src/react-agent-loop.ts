@@ -69,6 +69,9 @@ export class ToolRegistry {
       const output = await tool.execute(parsed.data);
       return { ok: true, output };
     } catch (err) {
+      if (err instanceof Error && err.name === "HumanCheckpointPauseError") {
+        throw err;
+      }
       return {
         ok: false,
         error: err instanceof Error ? err.message : String(err)
@@ -100,7 +103,7 @@ export interface ReActRunResult<TFinal> {
   finalOutput: TFinal | null;
   trace: ReActStepTrace[];
   totalSpentUsd: number;
-  stopReason: "final" | "max_iterations" | "loop_breaker";
+  stopReason: "final" | "max_iterations" | "loop_breaker" | "waiting_human";
 }
 
 function stripJsonFences(raw: string): string {
@@ -279,7 +282,31 @@ export class ReActAgentLoop {
         };
       }
 
-      const invokeRes = await options.registry.invoke(options.mode, toolName, toolArgs);
+      let invokeRes: { ok: boolean; output?: unknown; error?: string };
+      try {
+        invokeRes = await options.registry.invoke(options.mode, toolName, toolArgs);
+      } catch (err) {
+        if (err instanceof Error && err.name === "HumanCheckpointPauseError") {
+          const pauseTrace: ReActStepTrace = {
+            iteration,
+            thought: decision.thought,
+            action: "tool_call",
+            toolName,
+            toolArgs,
+            observationPreview: err.message,
+            spentUsd: totalSpentUsd
+          };
+          trace.push(pauseTrace);
+          options.onStep?.(pauseTrace);
+          return {
+            finalOutput: null,
+            trace,
+            totalSpentUsd,
+            stopReason: "waiting_human"
+          };
+        }
+        throw err;
+      }
       const obsStr = JSON.stringify(invokeRes);
       const stepTrace: ReActStepTrace = {
         iteration,

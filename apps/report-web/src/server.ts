@@ -59,6 +59,23 @@ export async function buildReportWebServer(
     return reply.send(job);
   });
 
+  app.post<{ Params: { jobId: string } }>(
+    "/api/workbench/jobs/:jobId/resume",
+    async (req, reply) => {
+      try {
+        const job = workbench.resumeJob(req.params.jobId, req.body);
+        return reply.send(job);
+      } catch (err) {
+        if (err instanceof WorkbenchReadOnlyError) {
+          return reply.code(403).send({ error: err.message });
+        }
+        const msg = err instanceof Error ? err.message : "Failed to resume job";
+        const status = msg.includes("not found") ? 404 : 400;
+        return reply.code(status).send({ error: msg });
+      }
+    }
+  );
+
   app.post("/api/workbench/runs", async (req, reply) => {
     try {
       const job = workbench.startRun(req.body);

@@ -3,6 +3,7 @@ export * from "./prompt-loader.js";
 export * from "./spec-extractor.js";
 export * from "./coverage-ledger.js";
 export * from "./critic-analyzer.js";
+export * from "./agent-coordinator.js";
 export * from "./persona-runner.js";
 export * from "./project-memory.js";
 export * from "./react-agent-loop.js";

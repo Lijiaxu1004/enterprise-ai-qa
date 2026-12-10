@@ -33,8 +33,8 @@ import {
   type CodingAgentPatchPlan,
   type CodingAgentRequest,
   FixerRunner,
-  GatewayCodingAgentAdapter,
-  LocalScopedToolboxRunner
+  LocalScopedToolboxRunner,
+  ReActCodingAgentAdapter
 } from "@ai-qa/fixer-agent";
 import {
   buildModelGatewayServer,
@@ -474,10 +474,20 @@ export class WorkbenchCoordinator {
       const fixerToken = tokenStore.issue(`${job.runId}:fix:${nextRound}`, "fixer").token;
       const fixerGw = new InProcessModelGatewayClient(gwApp, fixerToken);
 
+      const toolbox = new LocalScopedToolboxRunner(repoDir, verifyCommands);
       const codingAgent: CodingAgentAdapter = usingMock
         ? new WorkbenchOfflineMockCodingAgent()
-        : new GatewayCodingAgentAdapter(fixerGw);
-      const toolbox = new LocalScopedToolboxRunner(repoDir, verifyCommands);
+        : new ReActCodingAgentAdapter(fixerGw, {
+            toolbox,
+            onTraceStep: (t) => {
+              if (t.action === "tool_call" && t.toolName) {
+                this.appendLog(
+                  job,
+                  `[代码侦探 #${t.iteration}] ${t.toolName}(${JSON.stringify(t.toolArgs ?? {})})`
+                );
+              }
+            }
+          });
       const runner = new FixerRunner();
 
       this.appendLog(

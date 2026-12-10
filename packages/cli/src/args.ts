@@ -22,7 +22,8 @@ const BOOLEAN_FLAGS = new Set([
   "no-vision",
   "include-p2",
   "reverify",
-  "allow-dirty"
+  "allow-dirty",
+  "legacy-single-shot"
 ]);
 
 export function parseCliArgs(argv: string[]): ParsedCliArgs {

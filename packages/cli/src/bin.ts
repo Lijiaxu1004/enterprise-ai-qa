@@ -104,6 +104,7 @@ export async function executeCli(argv: string[]): Promise<number> {
       forbidPaths: getMultiFlag(parsed.flags, "forbid-path"),
       verifyCommands: getMultiFlag(parsed.flags, "verify"),
       allowDirty: getBoolFlag(parsed.flags, "allow-dirty"),
+      legacySingleShot: getBoolFlag(parsed.flags, "legacy-single-shot"),
       reverify: getBoolFlag(parsed.flags, "reverify"),
       reverifyUrl: getStringFlag(parsed.flags, "reverify-url"),
       mock: getBoolFlag(parsed.flags, "mock"),

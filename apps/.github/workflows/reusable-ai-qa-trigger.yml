@@ -1,0 +1,111 @@
+name: Reusable AI QA Self-Hosted Trigger
+
+on:
+  workflow_call:
+    inputs:
+      orchestrator_url:
+        description: "Internal URL of AI QA GitHub bridge (e.g. http://orchestrator:4200)"
+        required: true
+        type: string
+      event_type:
+        description: "pull_request_labeled | pull_request_synchronize | issue_comment | schedule_nightly"
+        required: true
+        type: string
+      pr_number:
+        required: false
+        type: number
+        default: 0
+      head_branch:
+        required: false
+        type: string
+        default: "main"
+      head_sha:
+        required: true
+        type: string
+      label:
+        required: false
+        type: string
+        default: ""
+      comment_body:
+        required: false
+        type: string
+        default: ""
+    secrets:
+      AI_QA_RUNNER_SECRET:
+        required: true
+
+jobs:
+  forward-event:
+    runs-on: [self-hosted, ai-qa]
+    timeout-minutes: 5
+    steps:
+      - name: Forward verified GitHub event to internal Orchestrator
+        env:
+          ORCHESTRATOR_URL: ${{ inputs.orchestrator_url }}
+          RUNNER_SECRET: ${{ secrets.AI_QA_RUNNER_SECRET }}
+          EVENT_TYPE: ${{ inputs.event_type }}
+          REPO: ${{ github.repository }}
+          ACTOR: ${{ github.actor }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          HEAD_BRANCH: ${{ inputs.head_branch }}
+          HEAD_SHA: ${{ inputs.head_sha }}
+          LABEL: ${{ inputs.label }}
+          COMMENT_BODY: ${{ inputs.comment_body }}
+        run: |
+          node -e '
+            const type = process.env.EVENT_TYPE;
+            let payload;
+            if (type === "pull_request_labeled") {
+              payload = {
+                event_type: type,
+                repo: process.env.REPO,
+                pr_number: Number(process.env.PR_NUMBER),
+                head_branch: process.env.HEAD_BRANCH,
+                head_sha: process.env.HEAD_SHA,
+                label: process.env.LABEL,
+                actor: process.env.ACTOR
+              };
+            } else if (type === "pull_request_synchronize") {
+              payload = {
+                event_type: type,
+                repo: process.env.REPO,
+                pr_number: Number(process.env.PR_NUMBER),
+                head_branch: process.env.HEAD_BRANCH,
+                head_sha: process.env.HEAD_SHA,
+                actor: process.env.ACTOR
+              };
+            } else if (type === "issue_comment") {
+              payload = {
+                event_type: type,
+                repo: process.env.REPO,
+                issue_number: Number(process.env.PR_NUMBER),
+                head_branch: process.env.HEAD_BRANCH,
+                head_sha: process.env.HEAD_SHA,
+                body: process.env.COMMENT_BODY,
+                actor: process.env.ACTOR
+              };
+            } else {
+              payload = {
+                event_type: "schedule_nightly",
+                repo: process.env.REPO,
+                branch: process.env.HEAD_BRANCH,
+                head_sha: process.env.HEAD_SHA
+              };
+            }
+
+            fetch(`${process.env.ORCHESTRATOR_URL.replace(/\/$/, "")}/internal/github/events`, {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                "x-runner-secret": process.env.RUNNER_SECRET
+              },
+              body: JSON.stringify(payload)
+            }).then(async (r) => {
+              const txt = await r.text();
+              console.log("Orchestrator response:", r.status, txt);
+              if (!r.ok) process.exit(1);
+            }).catch((err) => {
+              console.error(err);
+              process.exit(1);
+            });
+          '

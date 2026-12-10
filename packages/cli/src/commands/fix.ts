@@ -17,7 +17,8 @@ import {
   type CodingAgentRequest,
   FixerRunner,
   GatewayCodingAgentAdapter,
-  LocalScopedToolboxRunner
+  LocalScopedToolboxRunner,
+  ReActCodingAgentAdapter
 } from "@ai-qa/fixer-agent";
 import {
   buildModelGatewayServer,
@@ -55,6 +56,7 @@ export interface FixCommandOptions {
   forbidPaths?: string[] | undefined;
   verifyCommands?: string[] | undefined;
   allowDirty?: boolean | undefined;
+  legacySingleShot?: boolean | undefined;
   reverify?: boolean | undefined;
   reverifyUrl?: string | undefined;
   mock?: boolean | undefined;
@@ -366,13 +368,22 @@ export async function runFixCommand(options: FixCommandOptions): Promise<FixComm
   const fixerToken = tokenStore.issue(`${runId}:fix:${nextRound}`, "fixer").token;
   const fixerGw = new InProcessModelGatewayClient(gwApp, fixerToken);
 
+  const toolbox = new LocalScopedToolboxRunner(repoDir, verifyCommands);
   const codingAgent: CodingAgentAdapter =
     options.codingAgent ??
     (usingMock
       ? new OfflineMockCodingAgentAdapter()
-      : new GatewayCodingAgentAdapter(fixerGw));
+      : options.legacySingleShot
+        ? new GatewayCodingAgentAdapter(fixerGw)
+        : new ReActCodingAgentAdapter(fixerGw, {
+            toolbox,
+            onTraceStep: (t) => {
+              if (t.action === "tool_call" && t.toolName) {
+                log(`  [ReAct #${t.iteration}] ${t.toolName}(${JSON.stringify(t.toolArgs ?? {})})`);
+              }
+            }
+          }));
 
-  const toolbox = new LocalScopedToolboxRunner(repoDir, verifyCommands);
   const runner = new FixerRunner();
 
   log(

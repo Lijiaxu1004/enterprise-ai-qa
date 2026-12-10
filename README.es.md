@@ -71,20 +71,23 @@ flowchart LR
     subgraph PLAT["Plataforma Autoalojada (deploy/docker-compose.platform.yml)"]
         ORCH["orchestrator-service<br/>Máquina de estados · Cola prioritaria · Guarda 85% disco"]
         PG[("PostgreSQL 16<br/>Recuperación tras fallos")]
-        GW["model-gateway<br/>Tokens efímeros · Multi-LLM · Corte 402"]
+        MEM[("ProjectMemoryStore<br/>.ai-qa/memory/*.json")]
+        GW["model-gateway<br/>Tokens efímeros · Fallback Multi-LLM · Corte 402"]
         JAN["janitor-daemon<br/>Limpieza de contenedores y artefactos"]
-        WEB["report-web (Montaje :ro)<br/>Visor de Aceptación de 4 Vistas"]
+        WEB["report-web (/workbench + :ro)<br/>Cobertura del Sitio · Visor 4 Vistas"]
     end
 
     subgraph SANDBOX["Sandbox Aislado por Ejecución (internal: true)"]
-        TESTER["Tester-Bot (Sin Código)<br/>Drivers Web / H5 / API + 5 Personas"]
-        DENOISE["Pipeline S1–S7<br/>Juez Independiente + Replay 2x"]
-        FIXER["L2/L3 Fixer + Toolbox<br/>ScopeGuard + Regresión Cero Tokens"]
+        TESTER["Explorador Autónomo (Sin Código)<br/>GoalStack · SiteCoverage · Auth Multi-Rol · 5 Personas"]
+        DENOISE["Pipeline S1–S7<br/>Juez Visual + Replay 2x"]
+        FIXER["Agente Fixer ReAct V4.0<br/>FixerToolset + ScopeGuard + Regresión Cero Tokens"]
     end
 
     PR --> RUN -->|"X-Runner-Secret"| ORCH
     ORCH <--> PG
     ORCH --> SANDBOX
+    TESTER <-->|"Memoria Persistente"| MEM
+    FIXER <-->|"Historial de Parches"| MEM
     TESTER --> DENOISE --> FIXER
     TESTER -.->|"Run Token"| GW
     DENOISE -.->|"Judge Token"| GW
@@ -98,11 +101,11 @@ flowchart LR
 
 ## ✨ Seis Pilares de Ingeniería
 
-1. **🎭 Pruebas Ciegas con Sistema Dual (`@ai-qa/persona-engine`, `@ai-qa/drivers`)**: 5 personas integradas ([`configs/personas/`](./configs/personas)), inspección geométrica DOM para H5 (desbordamiento horizontal, objetivos `<44×44px`, elementos flotantes que ocultan botones) y auditoría OpenAPI/IDOR.
+1. **🎭 Exploración Autónoma y Sistema Dual (`@ai-qa/persona-engine`, `@ai-qa/drivers`)**: 5 personas integradas ([`configs/personas/`](./configs/personas)) potenciadas en V4.0 con `GoalStack`, descubrimiento de rutas `SiteCoverageTracker`, autenticación multi-rol `AuthContext`, inspección geométrica H5 y auditoría OpenAPI/IDOR.
 2. **🧪 Filtrado S1–S7 y Autocalibración (`@ai-qa/denoise-pipeline`)**: Comentar `/ai-qa ignore #BUG-xx --reason="..."` guarda automáticamente la regla en `.ai-qa/guardrails.md` dentro de la rama del PR.
-3. **🛡️ `ScopeGuard` y Bucle Sin Regresiones (`@ai-qa/fixer-agent`, `@ai-qa/orchestrator`)**: Bloquea rutas prohibidas, lockfiles, eliminación de tests/aserciones, diffs `>400` líneas y secretos filtrados. Los Draft PR siempre apuntan a la rama de la feature, **nunca a `main`**.
-4. **⚡ Soporte Nativo para DeepSeek y Multi-LLM (`@ai-qa/model-gateway`)**: Funciona de inmediato con una sola clave `DEEPSEEK_API_KEY`, o combínala con Claude / Gemini / OpenAI para evaluación cruzada S4 y corte de presupuesto HTTP 402.
-5. **📊 Visor de Informes de 4 Vistas (`@ai-qa/report-web`)**: Sin login ni base de datos, con curva de preparación, línea temporal de personas, deslizador Antes/Después y auditoría de regresiones.
+3. **🛡️ Agente Fixer ReAct V4.0, Memoria Persistente y Cero Regresiones (`@ai-qa/fixer-agent`, `@ai-qa/orchestrator`)**: Bucle autónomo con `FixerToolset` y `ProjectMemoryStore` (`.ai-qa/memory/*.json`). Las 6 reglas de `ScopeGuard` protegen rutas sensibles y los Draft PR **nunca tocan `main`**.
+4. **⚡ Gateway Multi-LLM Resiliente y Visión Multimodal Real (`@ai-qa/model-gateway`)**: Funciona con `DEEPSEEK_API_KEY` con conmutación por error automática (`RESILIENT_PROVIDER_FALLBACK_ORDER`), y habilita auditoría visual real (`VISION_API_KEY` / Claude / Gemini) con corte HTTP 402.
+5. **📊 Workbench Interactivo (`/workbench`) y Visor de 4 Vistas (`@ai-qa/report-web`)**: Sin login, con matriz de cobertura en vivo, diagnóstico de interrupciones, deslizador Antes/Después y protección de solo lectura `:ro`.
 6. **🏆 Benchmark Dorado y 12 Puertas de Graduación (`@ai-qa/benchmark-evaluator`)**: Dos entornos sintéticos completos (16 defectos + 6 trampas de falsos positivos + 4 trampas de reparación) con evaluador automático.
 
 ---
@@ -128,7 +131,7 @@ npm install
 npm run qa:v1-verify
 ```
 
-Ejecuta la compilación de los **15 workspaces**, verificación estricta de TypeScript, **16 suites / 48 pruebas** (incluyendo Headless Chrome real, sandbox Git local, GitOps y puerta de graduación de 6 rondas) y exportación de **7 JSON Schemas**.
+Ejecuta la compilación de los **15 workspaces**, verificación estricta de TypeScript, **22 suites / 74 pruebas** (incluyendo Headless Chrome real, sandbox Git local, GitOps y puerta de graduación de 6 rondas) y exportación de **7 JSON Schemas**.
 
 ---
 

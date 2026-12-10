@@ -68,23 +68,26 @@ flowchart LR
         RUN["Self-Hosted Runner<br/>(无需公网入站暴露)"]
     end
 
-    subgraph PLAT["自托管常驻平台 (deploy/docker-compose.platform.yml)"]
+    subgraph PLAT["自托管常驻平台与本地测试台"]
         ORCH["orchestrator-service<br/>状态机 · 优先级队列 · 85% 磁盘护栏"]
         PG[("PostgreSQL 16<br/>崩溃自动恢复")]
-        GW["model-gateway<br/>Run 临时令牌 · 多模型路由 · 402 熔断"]
+        MEM[("ProjectMemoryStore<br/>.ai-qa/memory/*.json")]
+        GW["model-gateway<br/>临时令牌 · 多模型容灾切换 · 402 熔断"]
         JAN["janitor-daemon<br/>孤立容器 & 过期产物定时回收"]
-        WEB["report-web (只读 :ro)<br/>4 视图内网验收报告站"]
+        WEB["report-web (/workbench + :ro 报告站)<br/>全站覆盖矩阵 · 4 视图验收报告"]
     end
 
     subgraph SANDBOX["每次运行独立隔离沙箱 (internal: true 无外网)"]
-        TESTER["Tester-Bot (无源码)<br/>Web / H5 / API 驱动 + 5 人格"]
-        DENOISE["S1–S7 七阶段去噪<br/>独立裁判 + 2x 确定性复现"]
-        FIXER["L2/L3 Fixer + Toolbox<br/>ScopeGuard + 零 Token 回归"]
+        TESTER["自主探索 Agent (无源码)<br/>GoalStack · 覆盖率追踪 · 多角色穿透 · 5 人格"]
+        DENOISE["S1–S7 七阶段去噪<br/>视觉裁判 + 2x 确定性复现"]
+        FIXER["V4.0 ReAct 自愈 Agent<br/>FixerToolset + ScopeGuard + 零 Token 回归"]
     end
 
     PR --> RUN -->|"X-Runner-Secret"| ORCH
     ORCH <--> PG
     ORCH --> SANDBOX
+    TESTER <-->|"跨轮持久化记忆"| MEM
+    FIXER <-->|"修复经验复用"| MEM
     TESTER --> DENOISE --> FIXER
     TESTER -.->|"Run Token"| GW
     DENOISE -.->|"Judge Token"| GW
@@ -98,21 +101,22 @@ flowchart LR
 
 ## ✨ 六大核心工程亮点
 
-1. **🎭 快慢双系统拟人化盲测（`@ai-qa/persona-engine`、`@ai-qa/drivers`）**
+1. **🎭 自主目标驱动探索与快慢双系统盲测（`@ai-qa/persona-engine`、`@ai-qa/drivers`）**
    - 内置 5 套企业标准测试人格（[`configs/personas/`](./configs/personas)），快思考先声明 `expect` 并维护 0–10 挫败漏斗，异常时唤醒慢思考 Critic 深度取证。
+   - **V4.0 自主探索与多角色穿透**：集成 `GoalStack` 目标堆栈、`SiteCoverageTracker`（SPA 哈希/路径路由自动发现与未覆盖页调度）及 `AuthContext`（凭据自动登录与多角色权限穿透）。
    - 统一封装 `WebPlaywrightDriver`、`H5PlaywrightDriver`（真实 DOM 水平溢出、`<44×44px` 触控区、悬浮遮挡体检）与 `ApiCriticDriver`（OpenAPI 解析、多角色越权与敏感字段扫描）。
 2. **🧪 S1–S7 七阶段去噪与自校准飞轮（`@ai-qa/denoise-pipeline`）**
    - 代码级强制执行证据门（S1）、单向路由红线过滤（S2）、八类客观信号核验（S3）、跨厂商独立裁判禁止无证据升级锁（S4）、二次确定性复现（S5）、指纹+语义聚类与 P2 共识（S6）及商业就绪度计分（S7）。
    - PR 评论 `/ai-qa ignore #BUG-xx --reason="..."` 自动提交规则至 `.ai-qa/guardrails.md` 并反哺滑动窗口准确率校准。
-3. **🛡️ 越界门禁与零倒退修复闭环（`@ai-qa/fixer-agent`、`@ai-qa/orchestrator`）**
+3. **🛡️ V4.0 ReAct 自愈修复、跨轮持久记忆与零倒退闭环（`@ai-qa/fixer-agent`、`@ai-qa/orchestrator`）**
+   - **ReAct 工具链自主修复（`FixerToolset`）**：升级为多轮 `search_code`、`read_file_lines`、`patch_file`、`run_tests` 与 `git_diff` 闭环验证，并依托 **`ProjectMemoryStore`**（`.ai-qa/memory/*.json`）跨轮持久化站点路由、历史失败经验与修复记忆。
    - `Finding → FixTicket (qa_feedback.json)` 彻底剥离人格独白、得分与回归脚本；Fixer 零 GitHub 推送凭据。
-   - **6 条 `ScopeGuard` 硬门禁**：拦截 `forbidden_paths`、平台保护文件、锁文件、删除单测或净削减断言、超 400 行 Diff 及密钥泄露；合理修改单测放行并在 Draft PR 醒目标注 `⚠️`。
-   - **跨仓边界铁律**：L2 支持跨只读关联仓定位根因；L3 严禁改动下游只读仓，100% 转建跨仓 Issue；Draft PR 目标分支锁定原 PR 功能分支，**永不触碰 `main`**。
-4. **⚡ 原生支持 DeepSeek 与 V2.0 真视觉多模态审校（`@ai-qa/model-gateway`）**
-   - 仅配 `DEEPSEEK_API_KEY` 即可开箱驱动全链路（自动安全纯文本降级）；叠加 `VISION_API_KEY`（兼容 Qwen-VL / GLM-4V / OpenAI）/ `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` 后自动开启**真视觉多模态审校**，`Critic` 与 `S4 独立裁判`直接读取真实截图（`image_base64`）核查排版截断、遮挡与图文一致性幻觉。
+   - **6 条 `ScopeGuard` 硬门禁 & 跨仓铁律**：拦截越权路径、平台保护文件、锁文件、削减单测、超 400 行 Diff 及密钥泄露；L2 支持跨只读仓诊断，L3 严禁改动下游仓并 100% 转建跨仓 Issue，Draft PR 锁定原 PR 功能分支，**永不触碰 `main`**。
+4. **⚡ 多模型容灾网关与真视觉多模态审校（`@ai-qa/model-gateway`）**
+   - 仅配 `DEEPSEEK_API_KEY` 即可驱动全链路，支持 `RESILIENT_PROVIDER_FALLBACK_ORDER` 超时/5xx 自动容灾切换；叠加 `VISION_API_KEY`（兼容 Qwen-VL / GLM-4V / OpenAI）/ `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` 后自动开启**真视觉多模态审校**（`Critic` 与 `S4` 直接核查 `image_base64` 真实截图）。
    - Run 级临时令牌用完即吊销，按 Token 实时计费，超限触发 **HTTP 402 硬熔断**。
 5. **📊 轻量化 4 视图报告站 + 本地可视化测试台（`@ai-qa/report-web`）**
-   - 内置免登录 **可视化测试台（`/workbench`）**，QA/产品经理可直接填 URL、勾选人格、实时观看 AI 思考动作流并一键跳转 **4 视图验收报告**（就绪度总览、人格时间轴、Before/After 卷帘对比、回归审计）；在生产 `:ro` 只读容器中自动开启 HTTP 403 只读保护。
+   - 内置免登录 **可视化测试台（`/workbench`）**，支持凭据/多角色配置、实时 AI 思考流、**全站页面覆盖矩阵**与中断根因诊断，并一键跳转 **4 视图验收报告**（就绪度总览、人格时间轴、Before/After 卷帘对比、回归审计）；在生产 `:ro` 只读容器中自动开启 HTTP 403 只读保护。
 6. **🏆 考卷先行：双合成靶场 + 12 项 V1.0 毕业门禁（`@ai-qa/benchmark-evaluator`）**
    - 自带双仓商城（`bench-mall`）与三角色 OA（`bench-oa`）两个无泄露靶场，植入 **16 缺陷 + 6 诱饵 + 4 安全陷阱**，配套独立标准答案库与 12 项门禁自动裁决。
 
@@ -162,7 +166,7 @@ docker compose --env-file deploy/.env -f deploy/docker-compose.platform.yml up -
 
 > Linux 宿主机运维、GitHub App 与 Self-hosted Runner 接入请见 [06 - 生产部署与影子校准手册](./docs/06-production-deployment-and-shadow-calibration.md)。
 
-### 方式二：本机源码一键验收（无需 Docker）
+### 方式三：本机源码一键验收（无需 Docker）
 
 所有数据库模块支持 `PostgreSQL 16` + 内存 `pg-mem` 双驱动，Node.js `>= 20` 直接运行：
 
@@ -171,7 +175,7 @@ npm install
 npm run qa:v1-verify
 ```
 
-依次完成 **15 个 Workspace 全量构建**、**TypeScript 严格类型检查**、**16 套测试 / 48 项全链路用例**（含真 Chrome 驱动、七级去噪、本地 Git 安全陷阱、GitOps 与 6 轮稳态毕业门禁）、**7 份 JSON Schema 导出** 与 **门禁自检**。
+依次完成 **15 个 Workspace 全量构建**、**TypeScript 严格类型检查**、**22 套测试 / 74 项全链路用例**（含真 Chrome 驱动、V4.0 `GoalStack` / `ProjectMemoryStore` / ReAct 修复、七级去噪、本地 Git 安全陷阱、GitOps 与 6 轮稳态毕业门禁）、**7 份 JSON Schema 导出** 与 **门禁自检**。
 
 ---
 

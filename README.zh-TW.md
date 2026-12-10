@@ -71,20 +71,23 @@ flowchart LR
     subgraph PLAT["自託管常駐平台 (deploy/docker-compose.platform.yml)"]
         ORCH["orchestrator-service<br/>狀態機 · 優先佇列 · 85% 磁碟護欄"]
         PG[("PostgreSQL 16<br/>當機自動恢復")]
-        GW["model-gateway<br/>Run 臨時權杖 · 多模型路由 · 402 熔斷"]
+        MEM[("ProjectMemoryStore<br/>.ai-qa/memory/*.json")]
+        GW["model-gateway<br/>臨時權杖 · 多模型容災切換 · 402 熔斷"]
         JAN["janitor-daemon<br/>孤立容器 & 過期產物定時清理"]
-        WEB["report-web (唯讀 :ro)<br/>4 視圖內網驗收報告站"]
+        WEB["report-web (/workbench + :ro 報告站)<br/>全站覆蓋矩陣 · 4 視圖驗收報告"]
     end
 
     subgraph SANDBOX["單次執行獨立沙箱 (internal: true 無外網)"]
-        TESTER["Tester-Bot (無原始碼)<br/>Web / H5 / API 驅動 + 5 人格"]
-        DENOISE["S1–S7 七階段去噪<br/>獨立裁判 + 2x 確定性重現"]
-        FIXER["L2/L3 Fixer + Toolbox<br/>ScopeGuard + 零 Token 回歸"]
+        TESTER["自主探索 Agent (無原始碼)<br/>GoalStack · 覆蓋率追蹤 · 多角色穿透 · 5 人格"]
+        DENOISE["S1–S7 七階段去噪<br/>視覺裁判 + 2x 確定性重現"]
+        FIXER["V4.0 ReAct 自癒 Agent<br/>FixerToolset + ScopeGuard + 零 Token 回歸"]
     end
 
     PR --> RUN -->|"X-Runner-Secret"| ORCH
     ORCH <--> PG
     ORCH --> SANDBOX
+    TESTER <-->|"跨輪持久記憶"| MEM
+    FIXER <-->|"修復經驗復用"| MEM
     TESTER --> DENOISE --> FIXER
     TESTER -.->|"Run Token"| GW
     DENOISE -.->|"Judge Token"| GW
@@ -98,11 +101,11 @@ flowchart LR
 
 ## ✨ 六大核心工程亮點
 
-1. **🎭 快慢雙系統擬人化盲測（`@ai-qa/persona-engine`、`@ai-qa/drivers`）**：內建 5 套企業測試人格（[`configs/personas/`](./configs/personas)），支援 Web、H5（真實 DOM 溢位、小於 `44×44px` 觸控目標與懸浮遮擋偵測）及 OpenAPI 驅動。
+1. **🎭 自主目標驅動探索與快慢雙系統盲測（`@ai-qa/persona-engine`、`@ai-qa/drivers`）**：內建 5 套企業測試人格（[`configs/personas/`](./configs/personas)），整合 V4.0 `GoalStack`、`SiteCoverageTracker` 全站路由發現與 `AuthContext` 多角色登入穿透，支援 Web、H5 幾何體檢及 OpenAPI 驅動。
 2. **🧪 S1–S7 七階段去噪與自校準飛輪（`@ai-qa/denoise-pipeline`）**：涵蓋證據門、紅線過濾、八類客觀訊號驗證、跨廠商裁判防升級鎖、2x 重現與共識聚類；`/ai-qa ignore` 自動寫回 `.ai-qa/guardrails.md`。
-3. **🛡️ 越界門禁與零倒退修復閉環（`@ai-qa/fixer-agent`、`@ai-qa/orchestrator`）**：6 條 `ScopeGuard` 嚴禁修改禁區、鎖檔、刪除斷言或外洩密鑰；跨唯讀關聯倉 100% 轉建跨倉 Issue；Draft PR 僅指向原功能分支，**絕不直改 `main`**。
-4. **⚡ 原生支援 DeepSeek 與多廠商五檔路由（`@ai-qa/model-gateway`）**：單一 `DEEPSEEK_API_KEY` 即可驅動全流程，亦支援混合 Claude / Gemini / OpenAI 跨廠雙評與 HTTP 402 預算硬熔斷。
-5. **📊 輕量化 4 視圖唯讀報告站（`@ai-qa/report-web`）**：免登入、`:ro` 唯讀掛載，提供就緒度曲線、人格時間軸、互動式 Before/After 截圖對比與回歸稽核。
+3. **🛡️ V4.0 ReAct 自癒修復、跨輪記憶與零倒退閉環（`@ai-qa/fixer-agent`、`@ai-qa/orchestrator`）**：升級 `FixerToolset` 多輪 ReAct 自主修復與 `ProjectMemoryStore`（`.ai-qa/memory/*.json`）跨輪記憶復用；6 條 `ScopeGuard` 嚴禁越界，跨倉 100% 轉建 Issue，Draft PR **絕不直改 `main`**。
+4. **⚡ 多模型容災閘道與真視覺多模態審校（`@ai-qa/model-gateway`）**：單一 `DEEPSEEK_API_KEY` 即可驅動，支援 `RESILIENT_PROVIDER_FALLBACK_ORDER` 自動容災切換，搭配 `VISION_API_KEY` / Claude / Gemini 開啟真視覺審校與 HTTP 402 硬熔斷。
+5. **📊 互動式測試台（`/workbench`）與 4 視圖報告站（`@ai-qa/report-web`）**：免登入可視化啟動 URL、配置多角色憑據、即時監控全站覆蓋矩陣與中斷診斷，並支援 4 視圖驗收報告與 `:ro` 唯讀保護。
 6. **🏆 黃金靶場與 12 項 V1.0 畢業門禁（`@ai-qa/benchmark-evaluator`）**：內含雙受控合成靶場（16 缺陷 + 6 誘餌 + 4 安全陷阱）與離線評測器。
 
 ---
@@ -128,7 +131,7 @@ npm install
 npm run qa:v1-verify
 ```
 
-一鍵執行 **15 個 Workspace 建置**、**TypeScript 嚴格型別檢查**、**16 套測試 / 48 項全端案例**、**7 份 JSON Schema 匯出** 與 **12 項畢業門禁自檢**。
+一鍵執行 **15 個 Workspace 建置**、**TypeScript 嚴格型別檢查**、**22 套測試 / 74 項全端案例**、**7 份 JSON Schema 匯出** 與 **12 項畢業門禁自檢**。
 
 ---
 

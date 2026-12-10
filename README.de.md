@@ -71,20 +71,23 @@ flowchart LR
     subgraph PLAT["Self-Hosted Plattform (deploy/docker-compose.platform.yml)"]
         ORCH["orchestrator-service<br/>Zustandsmaschine · Prioritätsqueue · 85%-Disk-Guard"]
         PG[("PostgreSQL 16<br/>Crash-Auto-Recovery")]
-        GW["model-gateway<br/>Run-Tokens · Multi-LLM · 402-Sperre"]
+        MEM[("ProjectMemoryStore<br/>.ai-qa/memory/*.json")]
+        GW["model-gateway<br/>Run-Tokens · Multi-LLM-Fallback · 402-Sperre"]
         JAN["janitor-daemon<br/>Container- & Artefakt-Bereinigung"]
-        WEB["report-web (:ro Mount)<br/>4-Ansichten Read-Only Viewer"]
+        WEB["report-web (/workbench + :ro)<br/>Site-Coverage · 4-Ansichten-Report"]
     end
 
     subgraph SANDBOX["Isolierte Sandbox pro Lauf (internal: true)"]
-        TESTER["Tester-Bot (Ohne Quellcode)<br/>Web / H5 / API Treiber + 5 Personas"]
-        DENOISE["S1–S7 Denoise-Pipeline<br/>Independent Judge + 2x Replay"]
-        FIXER["L2/L3 Fixer + Toolbox<br/>ScopeGuard + Zero-Token-Regression"]
+        TESTER["Autonomer Explorer (Ohne Quellcode)<br/>GoalStack · SiteCoverage · Multi-Rollen-Auth · 5 Personas"]
+        DENOISE["S1–S7 Denoise-Pipeline<br/>Vision-Judge + 2x Replay"]
+        FIXER["V4.0 ReAct Fixer-Agent<br/>FixerToolset + ScopeGuard + Zero-Token-Regression"]
     end
 
     PR --> RUN -->|"X-Runner-Secret"| ORCH
     ORCH <--> PG
     ORCH --> SANDBOX
+    TESTER <-->|"Persistentes Gedächtnis"| MEM
+    FIXER <-->|"Patch-Historie"| MEM
     TESTER --> DENOISE --> FIXER
     TESTER -.->|"Run Token"| GW
     DENOISE -.->|"Judge Token"| GW
@@ -98,11 +101,11 @@ flowchart LR
 
 ## ✨ Sechs Kernprinzipien
 
-1. **🎭 Dual-System-Persona-Testing (`@ai-qa/persona-engine`, `@ai-qa/drivers`)**: 5 integrierte Personas ([`configs/personas/`](./configs/personas)), echte H5-DOM-Geometrieprüfung (Overflow, Touch-Ziele `<44×44px`, Überdeckungen) sowie OpenAPI- & IDOR-Checks.
+1. **🎭 Autonome Ziel-Exploration & Dual-System-Testing (`@ai-qa/persona-engine`, `@ai-qa/drivers`)**: 5 integrierte Personas ([`configs/personas/`](./configs/personas)), in V4.0 erweitert um `GoalStack`, `SiteCoverageTracker`-Routenerkennung, `AuthContext`-Multi-Rollen-Login, H5-DOM-Geometrieprüfung sowie OpenAPI- & IDOR-Checks.
 2. **🧪 S1–S7 Denoise & Selbstkalibrierung (`@ai-qa/denoise-pipeline`)**: Ein `/ai-qa ignore #BUG-xx --reason="..."`-Kommentar committet die Regel automatisch in `.ai-qa/guardrails.md` auf dem PR-Branch.
-3. **🛡️ `ScopeGuard` & Zero-Regression-Schleife (`@ai-qa/fixer-agent`, `@ai-qa/orchestrator`)**: Blockiert geschützte Pfade, Lockfiles, gelöschte Tests/Assertions, Diffs `>400` Zeilen und Secret-Leaks. Draft PRs zielen immer auf den Feature-Branch — **niemals auf `main`**.
-4. **⚡ Natives DeepSeek & Multi-LLM Gateway (`@ai-qa/model-gateway`)**: Sofort einsatzbereit mit einem einzigen `DEEPSEEK_API_KEY` oder kombinierbar mit Claude / Gemini / OpenAI für Cross-Vendor-S4-Bewertung inklusive HTTP-402-Budget-Bremse.
-5. **📊 4-Ansichten Read-Only Report Viewer (`@ai-qa/report-web`)**: Ohne Login, `:ro` gemountet, mit Readiness-Kurve, Persona-Timeline, Vorher/Nachher-Slider und Test-Audit.
+3. **🛡️ V4.0 ReAct Fixer-Agent, Persistentes Gedächtnis & Zero-Regression (`@ai-qa/fixer-agent`, `@ai-qa/orchestrator`)**: Autonome `FixerToolset`-Schleife + `ProjectMemoryStore` (`.ai-qa/memory/*.json`). 6 `ScopeGuard`-Regeln schützen das Repo, und Draft PRs berühren **niemals `main`**.
+4. **⚡ Ausfallsicheres Multi-LLM Gateway & Echte Vision-Prüfung (`@ai-qa/model-gateway`)**: Sofort einsatzbereit mit `DEEPSEEK_API_KEY` und automatischem Provider-Fallback (`RESILIENT_PROVIDER_FALLBACK_ORDER`); mit `VISION_API_KEY` / Claude / Gemini inklusive echtem Screenshot-Audit und HTTP-402-Budget-Sperre.
+5. **📊 Interaktive Workbench (`/workbench`) & 4-Ansichten-Report (`@ai-qa/report-web`)**: Ohne Login, mit Live-Site-Coverage-Matrix, Abbruch-Diagnose, Vorher/Nachher-Slider und schreibgeschütztem `:ro`-Modus.
 6. **🏆 Golden Benchmark & 12 V1.0-Graduation-Gates (`@ai-qa/benchmark-evaluator`)**: Zwei synthetische Testziele (16 Defekte + 6 False-Positive-Fallen + 4 Reparatur-Sicherheitsfallen) mit Offline-Evaluator.
 
 ---
@@ -121,14 +124,14 @@ docker compose --env-file deploy/.env -f deploy/docker-compose.platform.yml up -
 
 - 📊 **Report Viewer**: `http://localhost:8080` ｜ 🩺 **Health Check**: `http://localhost:4200/health`
 
-### Option 2: Lokaler Build & V1.0-Gesamtprüfung (Ohne Docker)
+### Option 2: Lokaler Build & V4.0-Gesamtprüfung (Ohne Docker)
 
 ```bash
 npm install
 npm run qa:v1-verify
 ```
 
-Führt den Build aller **15 Workspaces**, strikten TypeScript-Typecheck, **16 Test-Suites / 48 Tests** (inkl. echtem Headless Chrome, lokaler Git-Sandbox, GitOps und 6-Runden-Graduation-Gate) sowie den Export von **7 JSON Schemas** aus.
+Führt den Build aller **15 Workspaces**, strikten TypeScript-Typecheck, **22 Test-Suites / 74 Tests** (inkl. echtem Headless Chrome, lokaler Git-Sandbox, GitOps und 6-Runden-Graduation-Gate) sowie den Export von **7 JSON Schemas** aus.
 
 ---
 

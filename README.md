@@ -68,23 +68,26 @@ flowchart LR
         RUN["Self-Hosted Runner<br/>(Zero Public Inbound Ports)"]
     end
 
-    subgraph PLAT["Self-Hosted Platform (deploy/docker-compose.platform.yml)"]
+    subgraph PLAT["Self-Hosted Platform & Local Workbench"]
         ORCH["orchestrator-service<br/>State Machine · Priority Queue · 85% Disk Guard"]
         PG[("PostgreSQL 16<br/>Crash Auto-Recovery")]
-        GW["model-gateway<br/>Ephemeral Run Tokens · Multi-LLM · 402 Breaker"]
+        MEM[("ProjectMemoryStore<br/>.ai-qa/memory/*.json")]
+        GW["model-gateway<br/>Ephemeral Tokens · Multi-LLM Fallback · 402 Breaker"]
         JAN["janitor-daemon<br/>Orphan Container & Retention Sweeper"]
-        WEB["report-web (:ro Mount)<br/>4-View Read-Only Acceptance Viewer"]
+        WEB["report-web (/workbench + :ro Viewer)<br/>Live Coverage · 4-View Acceptance Report"]
     end
 
     subgraph SANDBOX["Per-Run Isolated Sandbox (internal: true No-Egress)"]
-        TESTER["Tester-Bot (No Source Code)<br/>Web / H5 / API Drivers + 5 Personas"]
-        DENOISE["S1–S7 Denoise Pipeline<br/>Independent Judge + 2x Replay"]
-        FIXER["L2/L3 Fixer + Toolbox<br/>ScopeGuard + Zero-Token Regression"]
+        TESTER["Autonomous Explorer (No Source Code)<br/>GoalStack · SiteCoverage · Multi-Role Auth · 5 Personas"]
+        DENOISE["S1–S7 Denoise Pipeline<br/>Vision Judge + 2x Replay"]
+        FIXER["V4.0 ReAct Fixer Agent<br/>FixerToolset + ScopeGuard + Zero-Token Regression"]
     end
 
     PR --> RUN -->|"X-Runner-Secret"| ORCH
     ORCH <--> PG
     ORCH --> SANDBOX
+    TESTER <-->|"Cross-Run Memory"| MEM
+    FIXER <-->|"Repair History"| MEM
     TESTER --> DENOISE --> FIXER
     TESTER -.->|"Run Token"| GW
     DENOISE -.->|"Judge Token"| GW
@@ -98,21 +101,22 @@ flowchart LR
 
 ## ✨ Six Core Engineering Pillars
 
-1. **🎭 Dual-System Persona Blind Testing (`@ai-qa/persona-engine`, `@ai-qa/drivers`)**
+1. **🎭 Autonomous Dual-System Exploration & Multi-Role Blind Testing (`@ai-qa/persona-engine`, `@ai-qa/drivers`)**
    - Ships with 5 enterprise user personas ([`configs/personas/`](./configs/personas)). Fast-thinking loop declares `expect` before each action and tracks a 0–10 frustration funnel; anomalies trigger slow-thinking Critic analysis.
+   - **V4.0 Goal-Directed Exploration**: Integrates `GoalStack`, `SiteCoverageTracker` (SPA hash/path route discovery & unvisited-route scheduling), and `AuthContext` (credential login & multi-role penetration).
    - Unified `WebPlaywrightDriver`, `H5PlaywrightDriver` (DOM horizontal overflow, `<44×44px` touch targets, floating occlusion geometry checks), and `ApiCriticDriver` (OpenAPI parsing, multi-role IDOR & sensitive field scanning).
 2. **🧪 S1–S7 Denoise Pipeline & Self-Calibration (`@ai-qa/denoise-pipeline`)**
    - Enforces Evidence Gate (S1), unidirectional route Guardrails (S2), 8-category objective signal verification (S3), cross-vendor Independent Judge with code-level anti-upgrade lock (S4), 2x deterministic replay (S5), fingerprint + semantic clustering & P2 consensus (S6), and commercial readiness scoring (S7).
    - Replying `/ai-qa ignore #BUG-xx --reason="..."` on a PR commits a structured rule to `.ai-qa/guardrails.md` and feeds the sliding-window accuracy calibration tracker.
-3. **🛡️ Guarded Self-Healing & Zero-Regression Loop (`@ai-qa/fixer-agent`, `@ai-qa/orchestrator`)**
+3. **🛡️ V4.0 ReAct Self-Healing Agent, Persistent Memory & Zero-Regression Loop (`@ai-qa/fixer-agent`, `@ai-qa/orchestrator`)**
+   - **ReAct Tool-Use Loop (`FixerToolset`)**: Replaces one-shot patching with autonomous multi-turn `search_code`, `read_file_lines`, `patch_file`, `run_tests`, and `git_diff` verification; backed by **`ProjectMemoryStore`** (`.ai-qa/memory/*.json`) to persist site routes, failure patterns, and fix lessons across runs.
    - `Finding → FixTicket (qa_feedback.json)` strips persona monologues, scores, and regression scripts before reaching Fixer; Fixer holds zero GitHub push credentials.
-   - **6-Rule `ScopeGuard`**: blocks `forbidden_paths`, protected CI/config files, lockfiles, deleted tests or net assertion reduction, `>400` diff lines, and leaked secrets; valid test edits are allowed and prominently flagged `⚠️` in the Draft PR.
-   - **Cross-Repo Boundary**: L2 diagnoses across read-only related repos; L3 strictly writes only to the triggered repo and converts downstream root causes into cross-repo Issues (100% rate). Draft PRs always target the PR feature branch — **never `main`**.
-4. **⚡ Native DeepSeek & Multimodal Vision Gateway (`@ai-qa/model-gateway`)**
-   - Works out-of-the-box with a single `DEEPSEEK_API_KEY` (automatic text-safe degradation), or pair with `VISION_API_KEY` (Qwen-VL / GLM-4V / OpenAI) / `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` to enable **V2.0 True Vision Auditing** where `Critic` and `S4 Independent Judge` directly inspect real screenshots (`image_base64`) to catch visual overlaps, clipping, and text-vs-image hallucinations.
+   - **6-Rule `ScopeGuard` & Cross-Repo Boundary**: blocks `forbidden_paths`, protected CI/config files, lockfiles, deleted tests or net assertion reduction, `>400` diff lines, and leaked secrets; L2 diagnoses across read-only repos while L3 converts downstream causes into cross-repo Issues (100% rate) and targets PR feature branches — **never `main`**.
+4. **⚡ Resilient Multi-LLM Gateway & Multimodal Vision Auditing (`@ai-qa/model-gateway`)**
+   - Works out-of-the-box with a single `DEEPSEEK_API_KEY` (automatic text-safe degradation) with automatic multi-provider fallback (`RESILIENT_PROVIDER_FALLBACK_ORDER`) across timeouts/5xx errors; pair with `VISION_API_KEY` (Qwen-VL / GLM-4V / OpenAI) / `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` for **True Vision Auditing** (`image_base64` inspection).
    - Run-scoped tokens are revoked upon completion; real-time USD metering triggers hard **HTTP 402** circuit breaking on budget limits.
 5. **📊 Interactive Web Workbench & 4-View Report Viewer (`@ai-qa/report-web`)**
-   - Includes a login-free **Local Visual Workbench (`/workbench`)** for PMs and QA engineers to launch URLs, select personas, watch real-time AI execution logs, and jump directly into the **4-View Acceptance Report** (Readiness Overview, Persona Timeline, Interactive Before/After Slider, Regression Audit). In production `:ro` containers, write endpoints enforce HTTP 403 read-only protection.
+   - Includes a login-free **Local Visual Workbench (`/workbench`)** for PMs and QA engineers to launch URLs, configure credentials/roles, watch real-time AI execution logs & **Site Coverage Matrices**, inspect interrupt diagnostics, and jump directly into the **4-View Acceptance Report** (Readiness Overview, Persona Timeline, Interactive Before/After Slider, Regression Audit). In production `:ro` containers, write endpoints enforce HTTP 403 read-only protection.
 6. **🏆 Built-In Golden Benchmark & 12 Graduation Gates (`@ai-qa/benchmark-evaluator`)**
    - Includes two clean synthetic targets (`bench-mall` dual-repo commerce + `bench-oa` 3-role approval monorepo) with **16 planted defects, 6 false-positive traps, and 4 repair safety traps**, verified against physically isolated ground truth.
 
@@ -163,7 +167,7 @@ Once running:
 
 > See [06 - Production Deployment & Shadow Calibration Guide](./docs/06-production-deployment-and-shadow-calibration.md) for Linux server setup, GitHub App, and Self-Hosted Runner onboarding.
 
-### Option 2: Local Full-Stack Build & V1.0 Verification (No Docker Required)
+### Option 3: Local Full-Stack Build & V4.0 Verification (No Docker Required)
 
 Every database service supports both `PostgreSQL 16` and in-memory `pg-mem`. With Node.js `>= 20`:
 
@@ -172,7 +176,7 @@ npm install
 npm run qa:v1-verify
 ```
 
-Runs **all 15 workspaces build**, **strict TypeScript typecheck**, **16 test suites / 48 tests** (including real Headless Chrome Web/H5 drivers, S1–S7 denoise, local Git sandbox safety traps, GitOps routing, crash recovery & 6-run steady-state graduation gate), **7 JSON Schema exports**, and **benchmark gate self-test**.
+Runs **all 15 workspaces build**, **strict TypeScript typecheck**, **22 test suites / 74 tests** (including real Headless Chrome Web/H5 drivers, V4.0 autonomous `GoalStack` / `ProjectMemoryStore` / ReAct Fixer, S1–S7 denoise, local Git sandbox safety traps, GitOps routing, crash recovery & 6-run steady-state graduation gate), **7 JSON Schema exports**, and **benchmark gate self-test**.
 
 ---
 

@@ -71,20 +71,23 @@ flowchart LR
     subgraph PLAT["셀프 호스팅 플랫폼 (deploy/docker-compose.platform.yml)"]
         ORCH["orchestrator-service<br/>상태 머신 · 우선순위 큐 · 85% 디스크 가드"]
         PG[("PostgreSQL 16<br/>장애 자동 복구")]
-        GW["model-gateway<br/>임시 Run 토큰 · 멀티 LLM · 402 차단"]
+        MEM[("ProjectMemoryStore<br/>.ai-qa/memory/*.json")]
+        GW["model-gateway<br/>임시 토큰 · 멀티 LLM 장애 조치 · 402 차단"]
         JAN["janitor-daemon<br/>고아 컨테이너 및 만료 산출물 정리"]
-        WEB["report-web (:ro 마운트)<br/>4-뷰 읽기 전용 검수 리포트"]
+        WEB["report-web (/workbench + :ro)<br/>사이트 커버리지 · 4-뷰 검수 리포트"]
     end
 
     subgraph SANDBOX["실행별 격리 샌드박스 (internal: true 외부 차단)"]
-        TESTER["Tester-Bot (소스 비공개)<br/>Web / H5 / API 드라이버 + 5 페르소나"]
-        DENOISE["S1–S7 노이즈 제거<br/>독립 심사관 + 2x 재현"]
-        FIXER["L2/L3 Fixer + Toolbox<br/>ScopeGuard + 제로 토큰 회귀"]
+        TESTER["자율 탐색 에이전트 (소스 비공개)<br/>GoalStack · 커버리지 추적 · 다중 역할 인증 · 5 페르소나"]
+        DENOISE["S1–S7 노이즈 제거<br/>비전 심사관 + 2x 재현"]
+        FIXER["V4.0 ReAct 자가 치유 에이전트<br/>FixerToolset + ScopeGuard + 제로 토큰 회귀"]
     end
 
     PR --> RUN -->|"X-Runner-Secret"| ORCH
     ORCH <--> PG
     ORCH --> SANDBOX
+    TESTER <-->|"실행 간 지속 메모리"| MEM
+    FIXER <-->|"수정 이력 재사용"| MEM
     TESTER --> DENOISE --> FIXER
     TESTER -.->|"Run Token"| GW
     DENOISE -.->|"Judge Token"| GW
@@ -98,11 +101,11 @@ flowchart LR
 
 ## ✨ 6대 핵심 엔지니어링 강점
 
-1. **🎭 듀얼 시스템 페르소나 테스트 (`@ai-qa/persona-engine`, `@ai-qa/drivers`)**: 5개 표준 페르소나([`configs/personas/`](./configs/personas)), H5 실측 DOM 기하 검사(가로 넘침, `44×44px` 미만 터치 영역, 플로팅 가림) 및 OpenAPI·IDOR 스캔 지원.
+1. **🎭 자율 목표 기반 탐색 및 듀얼 시스템 테스트 (`@ai-qa/persona-engine`, `@ai-qa/drivers`)**: 5개 표준 페르소나([`configs/personas/`](./configs/personas))와 함께 V4.0 `GoalStack`, `SiteCoverageTracker` 라우트 자동 발견, `AuthContext` 다중 역할 로그인 관통, H5 DOM 검사 및 OpenAPI·IDOR 스캔을 지원합니다.
 2. **🧪 S1–S7 노이즈 제거 및 자가 보정 (`@ai-qa/denoise-pipeline`)**: PR에서 `/ai-qa ignore #BUG-xx --reason="..."` 댓글을 달면 `.ai-qa/guardrails.md`에 자동 커밋되어 반복 오탐을 영구 억제합니다.
-3. **🛡️ `ScopeGuard` 경계 차단 및 무회귀 수정 (`@ai-qa/fixer-agent`, `@ai-qa/orchestrator`)**: 금지 경로, 락파일, 테스트 삭제/어서션 축소, 400줄 초과 Diff, 시크릿 유출을 즉시 차단. Draft PR은 항상 원래 기능 브랜치를 대상으로 하며 **`main`은 절대 직접 수정하지 않습니다**.
-4. **⚡ DeepSeek 네이티브 및 멀티 벤더 게이트웨이 (`@ai-qa/model-gateway`)**: `DEEPSEEK_API_KEY` 하나로 즉시 구동되며, Claude / Gemini / OpenAI 키를 추가하면 크로스 벤더 S4 심사가 자동 활성화됩니다. HTTP 402 예산 회로 차단기를 내장합니다.
-5. **📊 4-뷰 읽기 전용 리포트 뷰어 (`@ai-qa/report-web`)**: 로그인 없이 준비도 추이, 페르소나 타임라인, Before/After 비교 슬라이더, 회귀 감사를 한눈에 확인합니다.
+3. **🛡️ V4.0 ReAct 자가 치유, 지속 메모리 및 무회귀 (`@ai-qa/fixer-agent`, `@ai-qa/orchestrator`)**: `FixerToolset` 멀티 턴 자율 수정과 `ProjectMemoryStore`(`.ai-qa/memory/*.json`)를 결합. `ScopeGuard` 6대 규칙으로 경계를 차단하며 Draft PR은 **`main`을 절대 건드리지 않습니다**.
+4. **⚡ 고가용성 멀티 LLM 게이트웨이 및 실사 비전 감사 (`@ai-qa/model-gateway`)**: `DEEPSEEK_API_KEY` 하나로 구동되며 `RESILIENT_PROVIDER_FALLBACK_ORDER` 자동 페일오버를 지원하고, `VISION_API_KEY` / Claude / Gemini 연동 시 실제 스크린샷 기반 비전 감사와 HTTP 402 예산 차단을 수행합니다.
+5. **📊 인터랙티브 워크벤치 (`/workbench`) 및 4-뷰 리포트 (`@ai-qa/report-web`)**: 로그인 없이 URL/인증 역할을 설정하고 실시간 AI 사고 로그, 사이트 커버리지 매트릭스, 중단 원인 진단을 확인하며 4-뷰 검수 리포트로 즉시 이동합니다.
 6. **🏆 골든 벤치마크 및 12개 V1.0 졸업 게이트 (`@ai-qa/benchmark-evaluator`)**: 2종의 합성 타겟(결함 16개 + 오탐 함정 6개 + 수정 안전 함정 4개)과 오프라인 평가기를 내장합니다.
 
 ---
@@ -121,14 +124,14 @@ docker compose --env-file deploy/.env -f deploy/docker-compose.platform.yml up -
 
 - 📊 **리포트 뷰어**: `http://localhost:8080` ｜ 🩺 **헬스 체크**: `http://localhost:4200/health`
 
-### 방법 2: 로컬 풀스택 빌드 및 V1.0 전체 검증 (Docker 불필요)
+### 방법 2: 로컬 풀스택 빌드 및 V4.0 전체 검증 (Docker 불필요)
 
 ```bash
 npm install
 npm run qa:v1-verify
 ```
 
-**15개 워크스페이스 빌드**, **TypeScript Strict 타입 체크**, **16개 스위트 / 48개 테스트**(실제 Headless Chrome, 로컬 Git 샌드박스, GitOps, 6회 졸업 게이트 포함), **7개 JSON Schema 내보내기**를 한 번에 검증합니다.
+**15개 워크스페이스 빌드**, **TypeScript Strict 타입 체크**, **22개 스위트 / 74개 테스트**(실제 Headless Chrome, 로컬 Git 샌드박스, GitOps, 6회 졸업 게이트 포함), **7개 JSON Schema 내보내기**를 한 번에 검증합니다.
 
 ---
 

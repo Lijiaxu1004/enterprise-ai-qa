@@ -297,6 +297,7 @@ async function tryPreLogin(
 
 export class WorkbenchCoordinator {
   private readonly jobs = new Map<string, WorkbenchJobRecord>();
+  private readonly jobsDir: string;
   private readonly pendingHumanResumes = new Map<
     string,
     (response: { action?: string | undefined; note?: string | undefined }) => void
@@ -309,6 +310,53 @@ export class WorkbenchCoordinator {
   ) {
     loadEnvIfPresent();
     this.readOnly = options.readOnly ?? process.env["READ_ONLY_MODE"] === "true";
+    this.jobsDir = resolve(this.artifactsRoot, "workbench-jobs");
+    this.loadPersistedJobs();
+  }
+
+  private persistJob(job: WorkbenchJobRecord): void {
+    if (this.readOnly) return;
+    try {
+      mkdirSync(this.jobsDir, { recursive: true });
+      writeFileSync(
+        join(this.jobsDir, `${job.jobId}.json`),
+        JSON.stringify(job, null, 2) + "\n",
+        "utf8"
+      );
+    } catch {
+      // Ignore write failures in read-only or restricted environments
+    }
+  }
+
+  private loadPersistedJobs(): void {
+    if (!existsSync(this.jobsDir)) return;
+    const loaded: WorkbenchJobRecord[] = [];
+    for (const file of readdirSync(this.jobsDir)) {
+      if (!file.endsWith(".json")) continue;
+      try {
+        const parsed = JSON.parse(
+          readFileSync(join(this.jobsDir, file), "utf8")
+        ) as WorkbenchJobRecord;
+        if (!parsed || typeof parsed.jobId !== "string") continue;
+        if (parsed.status === "queued" || parsed.status === "running") {
+          parsed.status = "failed";
+          parsed.finishedAt = parsed.finishedAt ?? new Date().toISOString();
+          parsed.error = parsed.error ?? "任务因服务重启中断";
+          parsed.logs = [
+            ...(Array.isArray(parsed.logs) ? parsed.logs : []),
+            `[${new Date().toTimeString().slice(0, 8)}] [系统恢复] 检测到服务重启，未完成的任务已标记为中断`
+          ].slice(-200);
+          this.persistJob(parsed);
+        }
+        loaded.push(parsed);
+      } catch {
+        // Ignore corrupted job files
+      }
+    }
+    loaded.sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+    for (const job of loaded) {
+      this.jobs.set(job.jobId, job);
+    }
   }
 
   private isArtifactsWritable(): { writable: boolean; reason?: string } {
@@ -459,6 +507,7 @@ export class WorkbenchCoordinator {
       error: null
     };
     this.jobs.set(jobId, job);
+    this.persistJob(job);
 
     void this.executeFixJob(job, runDir, req);
     return job;
@@ -635,6 +684,7 @@ export class WorkbenchCoordinator {
   ): Promise<void> {
     job.status = "running";
     job.startedAt = new Date().toISOString();
+    this.persistJob(job);
     try {
       await this.executeFixForRunDir(job, runDir, req);
       job.status = "completed";
@@ -677,6 +727,7 @@ export class WorkbenchCoordinator {
       error: null
     };
     this.jobs.set(jobId, job);
+    this.persistJob(job);
 
     void this.executeJob(job, req);
     return job;
@@ -688,10 +739,12 @@ export class WorkbenchCoordinator {
     if (job.logs.length > 200) {
       job.logs.shift();
     }
+    this.persistJob(job);
   }
 
   private async executeJob(job: WorkbenchJobRecord, req: WorkbenchRunRequest): Promise<void> {
     job.status = "running";
+    this.persistJob(job);
     const parsedUrl = new URL(req.url);
     const targetId = req.target === "h5" ? "mobile-h5" : "pc-web";
     const runDir = resolve(this.artifactsRoot, "runs", job.runId);

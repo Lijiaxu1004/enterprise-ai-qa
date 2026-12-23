@@ -28,11 +28,13 @@ import {
   isVisionCapableTarget
 } from "@ai-qa/model-gateway";
 import {
+  AgentSwarmCoordinator,
   CoverageLedger,
   type ExplorationGoal,
   GatewayBudgetExceededError,
   InProcessModelGatewayClient,
   PersonaAgentRunner,
+  ProjectMemoryStore,
   PromptLibrary
 } from "@ai-qa/persona-engine";
 import { writeCliRunBundle } from "../bundle-writer.js";
@@ -245,7 +247,13 @@ export async function runAutonomousQaCommand(
           }
         ];
 
-  const ledger = new CoverageLedger(goals);
+  const memoryStore = new ProjectMemoryStore(artifactsRoot, parsedUrl.host);
+  const siteKnowledge = memoryStore.loadSiteKnowledge();
+  const memoryHint = memoryStore.buildExplorationMemoryHint();
+  if (memoryHint && goals[0]) {
+    goals[0].goal = `${goals[0].goal}（${memoryHint}）`;
+  }
+  const ledger = new CoverageLedger(goals, siteKnowledge.discoveredRoutes);
   const promptLibrary = new PromptLibrary();
   const runner = new PersonaAgentRunner(testerGw, promptLibrary);
 
@@ -409,10 +417,54 @@ export async function runAutonomousQaCommand(
       return Math.round((avg / 5) * 100);
     };
 
+    const routeCoverage = ledger.getRouteCoverageSummary();
+    const enrichedTimelines = timelines.map((tl) => ({
+      ...tl,
+      discoveredRoutes: routeCoverage.discovered,
+      visitedRoutes: routeCoverage.visited
+    }));
+
+    const updatedMemory = memoryStore.recordExplorationOutcome({
+      discoveredRoutes: routeCoverage.discovered,
+      loginSucceededUrl: storageStatePath ? parsedUrl.href : undefined,
+      findings: denoised.findings as Finding[],
+      suppressedGuardrails: denoised.suppressedByGuardrail
+    });
+    log(
+      `  [V4.0 Memory] Site knowledge persisted (${updatedMemory.discoveredRoutes.length} routes, ${Object.keys(updatedMemory.highRiskRoutes).length} high-risk routes)`
+    );
+
+    if (!usingMock && denoised.findings.some((f) => f.severity === "P0" || f.severity === "P1")) {
+      try {
+        const swarm = new AgentSwarmCoordinator(testerGw, {
+          runTargetedRepro: async ({ route }) => {
+            const matched = denoised.findings.find((f) => f.location.route === route);
+            return {
+              reproduced: Boolean(matched),
+              detail: matched ? `${matched.severity}: ${matched.title}` : `No finding on ${route}`
+            };
+          }
+        });
+        const triage = await swarm.coordinate({
+          mode: "L1",
+          maxIterations: 3,
+          objective: `Triage ${denoised.findings.length} findings on ${parsedUrl.host}: ${denoised.findings
+            .slice(0, 5)
+            .map((f) => `[${f.severity}] ${f.location.route} - ${f.title}`)
+            .join("; ")}`
+        });
+        if (triage.decision?.summary) {
+          log(`  [V4.0 Swarm Triage] ${triage.decision.summary}`);
+        }
+      } catch {
+        // Non-fatal: triage failure must not block report generation
+      }
+    }
+
     const { runDir, markdownReportPath } = writeCliRunBundle(artifactsRoot, {
       runState,
       findings: denoised.findings,
-      timelines,
+      timelines: enrichedTimelines,
       suppressedByGuardrail: denoised.suppressedByGuardrail,
       dimensionScores: {
         functional: avgDim("functional"),

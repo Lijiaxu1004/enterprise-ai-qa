@@ -43,6 +43,7 @@ import {
   isVisionCapableTarget
 } from "@ai-qa/model-gateway";
 import {
+  AgentSwarmCoordinator,
   CoverageLedger,
   type ExplorationGoal,
   GatewayBudgetExceededError,
@@ -1037,6 +1038,39 @@ export class WorkbenchCoordinator {
         job,
         `[记忆体] 已沉淀站点知识图谱（累计记忆 ${updatedMemory.discoveredRoutes.length} 个页面入口）`
       );
+
+      if (
+        !req.mock &&
+        routing.reasoning.primary.provider !== "mock" &&
+        denoised.findings.some((f) => f.severity === "P0" || f.severity === "P1")
+      ) {
+        try {
+          const swarm = new AgentSwarmCoordinator(testerGw, {
+            runTargetedRepro: async ({ route }) => {
+              const matched = denoised.findings.find((f) => f.location.route === route);
+              return {
+                reproduced: Boolean(matched),
+                detail: matched ? `${matched.severity}: ${matched.title}` : `未在 ${route} 复现`
+              };
+            }
+          });
+          const triage = await swarm.coordinate({
+            mode: req.autoFixMode !== "none" ? req.autoFixMode : "L1",
+            maxIterations: 3,
+            objective: `针对 ${parsedUrl.host} 的 ${denoised.findings.length} 条缺陷执行专家分诊：${denoised.findings
+              .slice(0, 5)
+              .map((f) => `[${f.severity}] ${f.location.route} - ${f.title}`)
+              .join("; ")}`
+          });
+          if (triage.pausedForHuman) {
+            this.appendLog(job, `[专家协同断点] ${triage.pausedForHuman.reason}：${triage.pausedForHuman.question}`);
+          } else if (triage.decision?.summary) {
+            this.appendLog(job, `[专家协同分诊] ${triage.decision.summary}`);
+          }
+        } catch {
+          // 专家分诊非致命，不阻断主报告流
+        }
+      }
 
       if (
         req.autoFixRepoDir &&

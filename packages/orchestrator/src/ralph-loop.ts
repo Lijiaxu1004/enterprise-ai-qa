@@ -12,7 +12,12 @@ import {
   type RunState,
   RunStateSchema
 } from "@ai-qa/contracts";
-import { GatewayBudgetExceededError } from "@ai-qa/persona-engine";
+import {
+  type AgentSwarmCoordinator,
+  GatewayBudgetExceededError,
+  type HumanCheckpointPayload,
+  type ProjectMemoryStore
+} from "@ai-qa/persona-engine";
 import {
   type RegressionScriptExecutor,
   RegressionStore,
@@ -47,6 +52,12 @@ export interface RalphLoopHooks {
 
   /** 查询当前 run 在 model-gateway 侧的累计费用 */
   getSpentUsd?: () => Promise<number>;
+
+  /** V4.0: 跨轮持久记忆体（自动沉淀探索发现与修复经验） */
+  memoryStore?: ProjectMemoryStore | undefined;
+
+  /** V4.0: 动态专家协同器（发现 P0/P1 时执行专家分诊或人工断点挂起） */
+  swarmCoordinator?: AgentSwarmCoordinator | undefined;
 }
 
 export interface RalphLoopRunInput {
@@ -70,6 +81,7 @@ export interface RalphLoopRunOutcome {
   lastRegressionResult: RegressionSuiteResult;
   previousAttemptsByFingerprint: Record<string, PreviousAttempt[]>;
   stateHistory: RunState["state"][];
+  pausedForHuman?: HumanCheckpointPayload | undefined;
 }
 
 export class RalphLoopOrchestrator {
@@ -136,6 +148,7 @@ export class RalphLoopOrchestrator {
       : { total: 0, passed: 0, failed: 0, failures: [] };
 
     const consecutiveFailByFp = new Map<string, number>();
+    let pausedForHuman: HumanCheckpointPayload | undefined;
 
     if (resumeFrom) {
       // Clear circuit breaker and inject architect hint into still-active findings
@@ -249,6 +262,32 @@ export class RalphLoopOrchestrator {
       runState.readiness_score = detectionOut.readiness.readinessScore;
       runState.readiness_verdict = detectionOut.readiness.verdict;
 
+      if (hooks.memoryStore) {
+        hooks.memoryStore.recordExplorationOutcome({
+          discoveredRoutes: [],
+          findings: detectionOut.findings
+        });
+      }
+
+      if (
+        hooks.swarmCoordinator &&
+        detectionOut.findings.some((f) => f.severity === "P0" || f.severity === "P1")
+      ) {
+        const triage = await hooks.swarmCoordinator.coordinate({
+          mode: input.mode,
+          maxIterations: 3,
+          objective: `Round ${round} triage for ${detectionOut.findings.length} findings: ${detectionOut.findings
+            .slice(0, 5)
+            .map((f) => `[${f.severity}] ${f.location.route} - ${f.title}`)
+            .join("; ")}`
+        });
+        if (triage.pausedForHuman) {
+          pausedForHuman = triage.pausedForHuman;
+          setState("Suspended");
+          break;
+        }
+      }
+
       runState.rounds.push({
         round,
         started_at: roundStartIso,
@@ -292,6 +331,10 @@ export class RalphLoopOrchestrator {
         if (payload.tickets.length > 0) {
           const l2Res = await hooks.runFixer({ mode: "L2", round, payload });
           fixResults.push(l2Res);
+          hooks.memoryStore?.recordFixOutcome({
+            fixResult: l2Res,
+            tickets: payload.tickets
+          });
         }
         setState("ReportAndPublish");
         setState("Completed");
@@ -351,6 +394,10 @@ export class RalphLoopOrchestrator {
         throw err;
       }
       fixResults.push(fixRes);
+      hooks.memoryStore?.recordFixOutcome({
+        fixResult: fixRes,
+        tickets: fixPayload.tickets
+      });
 
       // ScopeAndBuildCheck
       setState("ScopeAndBuildCheck");
@@ -418,7 +465,8 @@ export class RalphLoopOrchestrator {
       fixResults,
       lastRegressionResult,
       previousAttemptsByFingerprint,
-      stateHistory
+      stateHistory,
+      ...(pausedForHuman ? { pausedForHuman } : {})
     };
   }
 }
